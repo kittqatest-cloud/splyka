@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 2 90 94">
+  <defs>
+    <clipPath id="left"><path d="M0 0H62L38 100H0Z"/></clipPath>
+    <clipPath id="right"><path d="M66 0H100V100H42Z"/></clipPath>
+  </defs>
+  <g transform="translate(2 5)"><path clip-path="url(#left)" fill="#8fb0c9" d="M20 20Q20 8 31 14L85 44Q94 50 85 56L31 86Q20 92 20 80Z"/></g>
+  <g transform="translate(4 -5)"><path clip-path="url(#right)" fill="#f5b83d" d="M20 20Q20 8 31 14L85 44Q94 50 85 56L31 86Q20 92 20 80Z"/></g>
+</svg>

@@ -1,0 +1,240 @@
+import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { basename, join } from 'node:path'
+import express, { type NextFunction, type Request, type Response } from 'express'
+import { MAX_FPS } from '../shared/smooth.ts'
+import { projectDuration } from '../shared/timeline.ts'
+import type { Derived, ImportResult, MediaClip, Project, ProjectSummary } from '../shared/types.ts'
+import { cancelDerive, derive, deriveReady, enlarge, enlargeReady, LARGEST, smooth, smoothReady } from './derive.ts'
+import { appendExport, cancelExport, finishExport, startExport } from './export.ts'
+import { derivedFile, getMedia, importMedia, importPath, listMedia, loadLibrary, mediaDir, removeMedia } from './media.ts'
+import { paths } from './paths.ts'
+import { pickFiles } from './pick.ts'
+import { listVoices, speak } from './speech.ts'
+import { deleteUnused, emptyTrash, storageReport } from './storage.ts'
+import { cancelTrack, getTrack, startTrack, trackReady } from './track.ts'
+import { cancelJob, getJob, modelReady, pathTooLong, startTranscribe } from './transcribe.ts'
+
+const PORT = Number(process.env.PORT ?? 4790)
+const app = express()
+const ID = /^[a-z0-9-]{4,40}$/
+
+// The editor is for this computer only. The Host check stops other sites from reaching it through DNS,
+// and the custom header makes browsers refuse cross-site writes.
+app.use((req, res, next) => {
+  const host = (req.headers.host ?? '').replace(/:\d+$/, '')
+  if (!['localhost', '127.0.0.1'].includes(host)) return void res.status(403).end()
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers['x-skleyka'] !== '1') return void res.status(403).end()
+  next()
+})
+
+const json = express.json({ limit: '50mb' })
+const id = (req: Request) => {
+  const value = String(req.params.id)
+  if (!ID.test(value)) throw Object.assign(new Error('Bad id'), { status: 400 })
+  return value
+}
+
+app.get('/api/status', (_req, res) => {
+  res.json({ ffmpeg: existsSync(paths.ffmpeg), model: modelReady() })
+})
+
+// Media
+app.get('/api/media', (_req, res) => void res.json(listMedia()))
+app.post('/api/media', async (req, res) => {
+  const name = basename(decodeURIComponent(String(req.headers['x-filename'] ?? 'file')))
+  res.json(await importMedia(name, req))
+})
+app.post('/api/pick', async (_req, res) => {
+  const results: ImportResult[] = []
+  // A closed tab closes the dialog as well.
+  const gone = new AbortController()
+  res.on('close', () => gone.abort())
+  for (const path of await pickFiles(gone.signal)) results.push(await importPath(path))
+  res.json(results)
+})
+app.delete('/api/media/:id', async (req, res) => {
+  cancelDerive(id(req))
+  res.json({ ok: await removeMedia(id(req)) })
+})
+
+const derivedKind = (req: Request) => {
+  const kind = String(req.params.kind)
+  if (!['cutout', 'clean', 'studio', 'motion'].includes(kind)) throw Object.assign(new Error('Bad kind'), { status: 400 })
+  return kind as Derived
+}
+app.post('/api/media/:id/derive/:kind', (req, res) => {
+  const media = getMedia(id(req))
+  const kind = derivedKind(req)
+  if (media?.status !== 'ready') return void res.status(404).json({ error: 'Файл не найден.' })
+  if (!deriveReady(kind)) return void res.status(409).json({ error: 'Модель не скачана. Запустите npm run setup.' })
+  const fits = { cutout: media.kind !== 'audio', motion: media.kind === 'video', clean: media.hasAudio, studio: media.hasAudio }[kind]
+  if (!fits) return void res.status(400).json({ error: 'Этому файлу такая обработка не подходит.' })
+  derive(media, kind)
+  res.json(media)
+})
+app.delete('/api/media/:id/derive/:kind', (req, res) => {
+  cancelDerive(id(req), derivedKind(req))
+  res.json({ ok: true })
+})
+
+app.post('/api/media/:id/enlarge', json, async (req, res) => {
+  const media = getMedia(id(req))
+  if (media?.status !== 'ready' || media.kind === 'audio') return void res.status(404).json({ error: 'Файл не найден.' })
+  if (!enlargeReady()) return void res.status(409).json({ error: 'Модель не скачана. Запустите npm run setup.' })
+  const side = Number(req.body.side) === LARGEST ? LARGEST : LARGEST / 2
+  if (Math.max(media.width, media.height) >= side) return void res.status(400).json({ error: 'Файл уже такого размера.' })
+  const from = Math.max(0, Number(req.body.from) || 0)
+  const to = Math.min(media.duration, Number(req.body.to) || media.duration)
+  if (media.kind === 'video' && !(to - from > 0.05)) return void res.status(400).json({ error: 'Слишком короткий клип.' })
+  // A slowed clip needs more frames than an ordinary one.
+  const fps = Math.min(MAX_FPS, Math.max(60, Number(req.body.fps) || 0))
+  res.json(await enlarge(media, from, to, side, fps))
+})
+
+// Smooth slow motion
+app.post('/api/media/:id/smooth', json, async (req, res) => {
+  const media = getMedia(id(req))
+  if (media?.status !== 'ready' || media.kind !== 'video') return void res.status(404).json({ error: 'Файл не найден.' })
+  if (!smoothReady()) return void res.status(409).json({ error: 'Модель не скачана. Запустите npm run setup.' })
+  const { from, to, fps, slow } = req.body
+  const isRange = (r: unknown) => Array.isArray(r) && r.length === 2 && r.every(Number.isFinite)
+  if (![from, to, fps].every(Number.isFinite) || from < 0 || to > media.duration + 0.05 || !(to - from > 0.05) || !(fps > media.fps && fps <= MAX_FPS) || !Array.isArray(slow) || slow.length > 400 || !slow.every(isRange)) {
+    return void res.status(400).json({ error: 'Этому клипу дорисовка не подходит.' })
+  }
+  res.json(await smooth(media, { from, to, fps, slow }))
+})
+
+// Following an object
+app.post('/api/track', json, (req, res) => {
+  const { mediaId, from, to, at, box } = req.body
+  const media = getMedia(String(mediaId))
+  if (media?.status !== 'ready' || media.kind !== 'video') return void res.status(404).json({ error: 'Файл не найден.' })
+  if (!trackReady()) return void res.status(409).json({ error: 'Модель не скачана. Запустите npm run setup.' })
+  if (![from, to, at].every(Number.isFinite) || !Array.isArray(box) || box.length !== 4 || !box.every(Number.isFinite) || box[2] <= 0 || box[3] <= 0)
+    return void res.status(400).json({ error: 'Обведите объект ещё раз.' })
+  res.json(startTrack(media, from, to, at, box))
+})
+app.get('/api/track/:id', (req, res) => {
+  const job = getTrack(id(req))
+  if (!job) return void res.status(404).json({ error: 'Задача не найдена.' })
+  res.json(job)
+})
+app.delete('/api/track/:id', (req, res) => {
+  cancelTrack(id(req))
+  res.json({ ok: true })
+})
+
+// Speech
+app.get('/api/voices', (_req, res) => void res.json(listVoices()))
+app.post('/api/speak', json, async (req, res) => {
+  const text = String(req.body.text ?? '').trim()
+  if (!text) return void res.status(400).json({ error: 'Напишите текст для озвучки.' })
+  if (text.length > 5000) return void res.status(400).json({ error: 'Слишком длинный текст: за один раз до 5000 знаков.' })
+  res.json(await speak(text, String(req.body.voice), Math.min(2, Math.max(0.5, Number(req.body.speed) || 1))))
+})
+
+// Disk space
+app.get('/api/storage', async (_req, res) => void res.json(await storageReport()))
+app.post('/api/storage/delete', json, async (req, res) => {
+  const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).filter((v: unknown) => typeof v === 'string' && ID.test(v))
+  res.json({ freed: await deleteUnused(ids) })
+})
+app.post('/api/storage/trash', async (_req, res) => void res.json({ freed: await emptyTrash() }))
+app.get('/media/:id/:part', (req, res) => {
+  const media = getMedia(id(req))
+  const part = String(req.params.part)
+  const file = media && (part in (media.derived ?? {}) ? derivedFile(media, part as Derived) : { file: media.file, thumbs: 'thumbs.jpg', peaks: 'peaks.bin' }[part])
+  if (!media || !file) return void res.status(404).end()
+  res.sendFile(join(mediaDir(media.id), file), { maxAge: '1h' })
+})
+
+// Projects
+const projectFile = (pid: string) => join(paths.projects, `${pid}.json`)
+const readProject = async (pid: string): Promise<Project> => JSON.parse(await readFile(projectFile(pid), 'utf8'))
+
+app.get('/api/projects', async (_req, res) => {
+  const files = (await readdir(paths.projects)).filter(f => f.endsWith('.json'))
+  const list = await Promise.all(files.map(async (f): Promise<ProjectSummary> => {
+    const p = await readProject(f.slice(0, -5))
+    return { id: p.id, name: p.name, aspect: p.aspect, duration: projectDuration(p), updatedAt: p.updatedAt, cover: existsSync(coverFile(p.id)) }
+  }))
+  res.json(list.sort((a, b) => b.updatedAt - a.updatedAt))
+})
+app.get('/api/projects/:id', async (req, res) => {
+  if (!existsSync(projectFile(id(req)))) return void res.status(404).end()
+  res.json(await readProject(id(req)))
+})
+// The cover is the frame that was on the screen when the project was closed.
+const coverFile = (pid: string) => join(paths.projects, `${pid}.jpg`)
+app.get('/api/projects/:id/cover', (req, res) => {
+  if (!existsSync(coverFile(id(req)))) return void res.status(404).end()
+  res.sendFile(coverFile(id(req)), { headers: { 'cache-control': 'no-cache' } })
+})
+app.put('/api/projects/:id/cover', express.raw({ type: 'image/jpeg', limit: '1mb' }), async (req, res) => {
+  if (!Buffer.isBuffer(req.body) || req.body.readUInt16BE(0) !== 0xffd8 || !existsSync(projectFile(id(req)))) return void res.status(400).end()
+  await writeFile(coverFile(id(req)), req.body)
+  res.json({ ok: true })
+})
+app.put('/api/projects/:id', json, async (req, res) => {
+  const target = projectFile(id(req))
+  // Written next to the target and renamed, so a crash cannot leave half a project.
+  const part = `${target}.${randomUUID()}.part`
+  await writeFile(part, JSON.stringify(req.body))
+  await rename(part, target)
+  res.json({ ok: true })
+})
+app.delete('/api/projects/:id', async (req, res) => {
+  await rename(projectFile(id(req)), join(paths.trash, `project-${id(req)}-${Date.now()}.json`))
+  await rm(coverFile(id(req)), { force: true })
+  res.json({ ok: true })
+})
+
+// Speech recognition
+app.post('/api/transcribe', json, (req, res) => {
+  if (!modelReady()) return void res.status(409).json({ error: 'Модель не скачана. Запустите npm run setup.' })
+  if (pathTooLong()) return void res.status(409).json({ error: 'Папка «Склейки» вложена слишком глубоко. Перенесите её ближе к корню диска, например в C:\\Skleyka.' })
+  const clips = (req.body.clips as MediaClip[]).filter(c => getMedia(c.mediaId)?.hasAudio)
+  if (!clips.length) return void res.status(400).json({ error: 'В выбранных клипах нет звука.' })
+  const language = /^([a-z]{2}|auto)$/.test(req.body.language) ? req.body.language : 'auto'
+  res.json(startTranscribe(clips, language))
+})
+app.get('/api/transcribe/:id', (req, res) => {
+  const job = getJob(id(req))
+  if (job) res.json(job)
+  else res.status(404).end()
+})
+app.delete('/api/transcribe/:id', (req, res) => {
+  cancelJob(id(req))
+  res.json({ ok: true })
+})
+
+// Export
+app.post('/api/export', (_req, res) => void res.json({ id: startExport() }))
+app.post('/api/export/:id/chunk', async (req, res) => {
+  await appendExport(id(req), req)
+  res.json({ ok: true })
+})
+app.post('/api/export/:id/finish', json, async (req, res) => void res.json(await finishExport(id(req), req.body.project, req.body.codec)))
+app.delete('/api/export/:id', async (req, res) => {
+  await cancelExport(id(req))
+  res.json({ ok: true })
+})
+app.use('/exports', express.static(paths.exports))
+app.post('/api/reveal', json, (req, res) => {
+  const file = join(paths.exports, basename(String(req.body.file)))
+  if (!existsSync(file)) return void res.status(404).end()
+  spawn('explorer.exe', [`/select,${file}`], { detached: true, stdio: 'ignore' }).unref()
+  res.json({ ok: true })
+})
+
+app.use(express.static(paths.dist))
+app.use((error: Error & { status?: number }, _req: Request, res: Response, _next: NextFunction) => {
+  if (!error.status) console.error(error)
+  if (!res.headersSent) res.status(error.status ?? 500).json({ error: error.status ? error.message : 'Ошибка сервера. Подробности в окне сервера.' })
+})
+
+loadLibrary()
+app.listen(PORT, '127.0.0.1', () => console.log(`Splyka: http://localhost:${PORT}`))

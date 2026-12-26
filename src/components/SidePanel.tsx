@@ -1,0 +1,216 @@
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { clipEnd, toSrt } from '../../shared/timeline.ts'
+import type { Media, MediaClip, TextClip, TextStyle, TranscribeJob } from '../../shared/types.ts'
+import { api, mediaUrl } from '../api.ts'
+import { drawFrame } from '../engine/compositor.ts'
+import { player } from '../engine/player.ts'
+import { loadFonts } from '../fonts.ts'
+import { baseTransform, CAPTION_PRESETS, TITLE_PRESETS } from '../presets.ts'
+import { addMedia, addText, importFiles, notify, openStorage, pickFiles, placeCaptions, removeMedia, report, setStyle, setText, useStore, type Panel } from '../store.ts'
+import { clock, Segmented, Select } from './fields.tsx'
+import { Icon, IconButton } from './Icon.tsx'
+import { MEDIA_DRAG } from './Timeline.tsx'
+import { VoicePanel } from './VoicePanel.tsx'
+
+const TABS: [Panel, string, string][] = [['media', 'Медиа', 'Медиатека'], ['text', 'Текст', 'Текст'], ['captions', 'Субтитры', 'Автоматические субтитры'], ['voice', 'Голос', 'Озвучка текста']]
+
+export function SidePanel() {
+  const panel = useStore(s => s.panel)
+  return (
+    <aside className="side">
+      <nav className="rail" role="tablist" aria-orientation="vertical">
+        {TABS.map(([id, name]) => <button type="button" role="tab" key={id} aria-selected={panel === id} onClick={() => useStore.setState({ panel: id })}><Icon name={id} size={21} />{name}</button>)}
+      </nav>
+      <div className="side-body">
+        <h2>{TABS.find(t => t[0] === panel)![2]}</h2>
+        {panel === 'media' && <MediaPanel />}
+        {panel === 'text' && <TextPanel />}
+        {panel === 'voice' && <VoicePanel />}
+        <CaptionsPanel hidden={panel !== 'captions'} />
+      </div>
+    </aside>
+  )
+}
+
+function MediaPanel() {
+  const media = useStore(s => s.media)
+  const uploads = useStore(s => s.uploads)
+  const input = useRef<HTMLInputElement>(null)
+  const [picking, setPicking] = useState(false)
+  const pick = async () => {
+    setPicking(true)
+    // Without the Windows dialog the ordinary browser one is used; it always makes a copy.
+    await pickFiles().catch(error => (/Windows/.test(String(error)) ? input.current!.click() : report(error)))
+    setPicking(false)
+  }
+  return (
+    <>
+      <button type="button" className="wide add" disabled={picking} onClick={pick}><Icon name="plus" size={16} />{picking ? 'Выберите файлы в окне Windows' : 'Добавить файлы'}</button>
+      <input ref={input} type="file" hidden multiple accept="video/*,audio/*,image/*,.mkv,.mov,.avi,.flac,.m4a" onChange={e => {
+        void importFiles([...(e.target.files ?? [])])
+        e.target.value = ''
+      }} />
+      {!media.length && !uploads.length && <p className="hint">Видео, музыка и картинки. Кнопка добавляет файлы с этого диска без копирования. Если перетащить файл в окно, будет сделана копия. Медиатека общая для всех проектов.</p>}
+      <ul className="media-list">
+        {uploads.map(u => <li key={u.id} className="busy"><div className="thumb" /><b>{u.name}</b><small>Копирую…</small></li>)}
+        {media.toReversed().map(m => <MediaItem key={m.id} media={m} />)}
+      </ul>
+      {media.length > 0 && <button type="button" className="quiet" onClick={openStorage}>Место на диске</button>}
+    </>
+  )
+}
+
+function MediaItem({ media: m }: { media: Media }) {
+  const ready = m.status === 'ready'
+  const picture = m.kind === 'image' ? `url(${mediaUrl(m.id)})` : m.kind === 'video' && ready ? `url(${mediaUrl(m.id, 'thumbs')})` : undefined
+  return (
+    <li draggable={ready} data-error={m.status === 'error' || undefined} title={m.name} onDoubleClick={() => addMedia(m)} onDragStart={e => {
+      e.dataTransfer.setData(MEDIA_DRAG, m.id)
+      e.dataTransfer.effectAllowed = 'copy'
+    }}>
+      <div className="thumb" style={{ backgroundImage: ready ? picture : undefined, backgroundSize: m.kind === 'image' ? 'cover' : 'auto 100%' }}>
+        {m.kind === 'audio' && <Icon name="music" size={22} />}
+        {ready && m.kind !== 'image' && <span>{clock(m.duration)}</span>}
+        {m.status === 'processing' && <progress value={m.progress || undefined} aria-label="Обработка файла" />}
+      </div>
+      <b>{m.name}</b>
+      <small>{m.status === 'processing' ? 'Готовлю файл…' : m.status === 'error' ? m.error : m.kind === 'audio' ? 'Звук' : `${m.width}×${m.height}`}</small>
+      <div className="media-actions">
+        {ready && <IconButton icon="plus" size={16} label={`Поставить «${m.name}» на таймлайн`} onClick={() => addMedia(m)} />}
+        {m.status !== 'processing' && <IconButton icon="trash" size={15} label={`Убрать «${m.name}» из медиатеки`} onClick={() => confirm(`Убрать «${m.name}» из медиатеки? Копия останется в папке data/trash.`) && removeMedia(m.id)} />}
+      </div>
+    </li>
+  )
+}
+
+/** Preset picture drawn by the same code as the video. */
+function PresetTile({ name, style, sample, onClick }: { name: string; style: TextStyle; sample: string; onClick: () => void }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    void loadFonts([style]).then(() => {
+      const canvas = ref.current
+      if (!canvas) return
+      const words = sample.split(' ')
+      const clip: TextClip = {
+        id: 'p', type: 'text', start: 0, duration: 10, fadeIn: 0, fadeOut: 0, text: sample, transform: baseTransform(),
+        style: { ...style, size: style.size * 2.7, animation: 'none', maxWidth: 0.95 },
+        words: style.activeWord === 'none' ? undefined : words.map((text, i) => ({ text, start: i, end: i + 1 })),
+      }
+      drawFrame(canvas.getContext('2d', { alpha: false })!, canvas.width, canvas.height, {
+        id: '', name: '', aspect: '16:9', fps: 30, background: '#3a4046', createdAt: 0, updatedAt: 0,
+        tracks: [{ id: 't', kind: 'text', name: '', muted: false, hidden: false, clips: [clip] }],
+      }, 1.5, () => null)
+    })
+  }, [style, sample])
+  return (
+    <button type="button" className="preset" onClick={onClick}>
+      <canvas ref={ref} width={264} height={132} />
+      <span>{name}</span>
+    </button>
+  )
+}
+
+function TextPanel() {
+  return (
+    <>
+      <p className="hint">Текст появится там, где стоит курсор таймлайна.</p>
+      <div className="presets">
+        {TITLE_PRESETS.map(p => <PresetTile key={p.name} name={p.name} style={p.style} sample="Ваш текст" onClick={() => addText(p.style, 'Ваш текст')} />)}
+      </div>
+    </>
+  )
+}
+
+const LANGUAGES: [string, string][] = [['auto', 'Определить'], ['ru', 'Русский'], ['uk', 'Украинский'], ['en', 'Английский'], ['pl', 'Польский'], ['de', 'Немецкий'], ['es', 'Испанский'], ['fr', 'Французский']]
+
+function CaptionsPanel({ hidden }: { hidden: boolean }) {
+  const project = useStore(s => s.project)!
+  const selection = useStore(s => s.selection)
+  const [source, setSource] = useState<'video' | 'all' | 'selected'>('video')
+  const [language, setLanguage] = useState('auto')
+  const [perLine, setPerLine] = useState(4)
+  const [preset, setPreset] = useState(CAPTION_PRESETS[1])
+  const [job, setJob] = useState<TranscribeJob | null>(null)
+  const track = project.tracks.find(t => t.captions)
+  const captions = (track?.clips ?? []) as TextClip[]
+  const running = job?.status === 'running'
+
+  const start = async () => {
+    const sounding = project.tracks.filter(t => !t.muted).flatMap(t => t.clips.filter((c): c is MediaClip => c.type === 'media' && c.kind !== 'image').map(clip => ({ clip, kind: t.kind })))
+    const clips = sounding.filter(({ clip, kind }) => source === 'all' || (source === 'video' ? kind === 'video' : selection.includes(clip.id))).map(s => s.clip)
+    if (!clips.length) return notify(source === 'selected' ? 'Выделите на таймлайне клип со звуком.' : 'На таймлайне нет клипов со звуком.')
+    try {
+      let current = await api.transcribe(clips, language)
+      setJob(current)
+      while (current.status === 'running') {
+        await new Promise(r => setTimeout(r, 500))
+        current = await api.transcribeJob(current.id)
+        setJob(current)
+      }
+      if (useStore.getState().project?.id !== project.id) return
+      if (current.status === 'error') {
+        if (current.error !== 'Остановлено') notify(current.error!)
+      } else if (!current.result!.words.length) notify('Речь не найдена.')
+      else placeCaptions(current.result!.words, perLine, preset.style, Math.min(...clips.map(c => c.start)), Math.max(...clips.map(clipEnd)))
+    } catch (error) {
+      report(error)
+    } finally {
+      setJob(null)
+    }
+  }
+
+  const applyPreset = (p: (typeof CAPTION_PRESETS)[number]) => {
+    setPreset(p)
+    if (captions[0]) setStyle(captions[0].id, p.style)
+  }
+  const saveSrt = () => {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([toSrt(captions)], { type: 'application/x-subrip' }))
+    a.download = `${project.name}.srt`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  }
+
+  if (hidden) return null
+  return (
+    <>
+      <Select label="Источник" value={source} onChange={setSource} options={[['video', 'Звук видео'], ['all', 'Все дорожки'], ['selected', 'Выделенные клипы']]} />
+      <Select label="Язык" value={language} onChange={setLanguage} options={LANGUAGES} />
+      <Segmented label="Слов в кадре" value={perLine} onChange={setPerLine} options={[[1, '1'], [2, '2'], [4, '4'], [7, '7']]} />
+      {running ? (
+        <div className="job" role="status">
+          <span>{job.stage}… {job.progress > 0 && `${Math.round(job.progress * 100)}%`}</span>
+          <progress value={job.progress || undefined} />
+          <button type="button" className="quiet" onClick={() => api.cancelTranscribe(job.id).catch(report)}>Остановить</button>
+        </div>
+      ) : (
+        <button type="button" className={captions.length ? 'wide' : 'wide add'} onClick={start}>{captions.length ? 'Распознать заново' : 'Создать субтитры'}</button>
+      )}
+      <h3 className="sub">Стиль</h3>
+      <div className="presets">
+        {CAPTION_PRESETS.map(p => <PresetTile key={p.name} name={p.name} style={p.style} sample="слово за словом" onClick={() => applyPreset(p)} />)}
+      </div>
+      {captions.length > 0 && (
+        <>
+          <div className="sub-head">
+            <h3 className="sub">Текст</h3>
+            <button type="button" className="quiet" onClick={saveSrt}>Сохранить SRT</button>
+          </div>
+          <CaptionList captions={captions} />
+        </>
+      )}
+    </>
+  )
+}
+
+function CaptionList({ captions }: { captions: TextClip[] }) {
+  const current = useSyncExternalStore(player.subscribe, () => captions.find(c => player.time >= c.start && player.time < clipEnd(c))?.id)
+  const rows = useMemo(() => captions.map(c => (
+    <li key={c.id} data-current={c.id === current || undefined}>
+      <button type="button" className="quiet" onClick={() => player.seek(c.start + 0.001)}>{clock(c.start)}</button>
+      <input aria-label={`Субтитр на ${clock(c.start)}`} value={c.text} onChange={e => setText(c.id, e.target.value)}
+        onFocus={() => useStore.setState({ selection: [c.id] })} />
+    </li>
+  )), [captions, current])
+  return <ol className="caption-list">{rows}</ol>
+}

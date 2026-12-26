@@ -1,0 +1,304 @@
+// Data model shared by the server and the editor. All times are seconds.
+
+export type Aspect = '16:9' | '9:16' | '1:1' | '4:5'
+
+/** Versions of a file made by the editor: picture without background, voice without noise, voice with studio sound, camera path. */
+export type Derived = 'cutout' | 'clean' | 'studio' | 'motion'
+export interface DerivedState {
+  status: 'processing' | 'ready' | 'error'
+  progress: number
+  error?: string
+}
+
+export interface Media {
+  id: string
+  name: string
+  kind: 'video' | 'audio' | 'image'
+  status: 'processing' | 'ready' | 'error'
+  /** 0..1 while processing. */
+  progress: number
+  error?: string
+  duration: number
+  width: number
+  height: number
+  fps: number
+  hasAudio: boolean
+  /** File inside the media folder that the browser plays and the export reads. */
+  file: string
+  /** Seconds between two frames of the thumbnail strip. */
+  thumbStep?: number
+  thumbCount?: number
+  derived?: Partial<Record<Derived, DerivedState>>
+  /** The imported file shares its bytes with the original on disk, so it takes no extra space. */
+  linked?: boolean
+  /** Quick check sum that finds a second import of the same file. */
+  fingerprint?: string
+}
+
+export interface ImportResult {
+  media: Media
+  /** The same file was already in the library, nothing was added. */
+  existed: boolean
+  /** Bytes the import has added to the disk. */
+  copied: number
+}
+
+export interface StorageItem {
+  id: string
+  name: string
+  kind: Media['kind']
+  /** Bytes that deleting the item gives back. */
+  size: number
+  linked: boolean
+  projects: string[]
+}
+
+export interface StorageReport {
+  free: number
+  items: StorageItem[]
+  trash: number
+  exports: number
+}
+
+export interface Voice {
+  id: string
+  name: string
+}
+
+/** x and y are offsets from the frame centre as a share of the frame width and height. */
+export interface Transform {
+  x: number
+  y: number
+  scale: number
+  rotation: number
+  opacity: number
+}
+
+/** How a value moves from this key to the next one. */
+export type Ease = 'smooth' | 'linear' | 'hold'
+export interface Key {
+  /** Seconds from the start of the clip. Keys may lie outside the clip: a cut or a trim keeps them, so the motion does not change. */
+  t: number
+  v: number
+  ease: Ease
+}
+export type Animated = keyof Transform | 'volume'
+
+/** Path of the camera, one step per frame: shift x and y in picture widths, turn in radians, logarithm of the zoom. */
+export interface Motion {
+  fps: number
+  /** Height of the picture divided by its width. */
+  ratio: number
+  path: number[]
+}
+
+/** Where a chosen object is in the picture. */
+export interface Tracking {
+  id: string
+  /** Moment of the source file for the first box, and seconds between boxes. */
+  from: number
+  step: number
+  /** Four numbers per box: centre x and y, width and height, as shares of the picture. The centre of the picture is 0. */
+  boxes: number[]
+  /** Width of the picture divided by its height. */
+  aspect: number
+  /** Seconds in which the object was not found. */
+  lost: number
+}
+
+export interface TrackJob {
+  id: string
+  status: 'running' | 'done' | 'error'
+  progress: number
+  error?: string
+  result?: Tracking
+}
+
+/** Covers the tracked object. Size 1 is the box itself. */
+export interface Cover {
+  kind: 'blur' | 'mosaic'
+  shape: 'ellipse' | 'rect'
+  size: number
+  strength: number
+}
+
+/** The place of the clip counts from the tracked object instead of the centre of the frame, in shares of the shorter side of the frame. */
+export interface Follow {
+  /** Id of the tracking. */
+  id: string
+  /** Width of the object, as a share of the shorter side of the frame, at which the clip keeps its own size. Without it the size does not change. */
+  size?: number
+}
+
+interface ClipBase {
+  id: string
+  start: number
+  duration: number
+  transform: Transform
+  fadeIn: number
+  fadeOut: number
+  /** A property that has keys ignores its fixed value. */
+  keys?: Partial<Record<Animated, Key[]>>
+  follow?: Follow
+}
+
+/** Speed at a moment of the source file. Between points it changes evenly, beyond the last ones it stays the same. */
+export interface SpeedPoint {
+  s: number
+  v: number
+}
+
+export type MaskShape = 'rect' | 'ellipse' | 'line' | 'band' | 'heart' | 'star'
+/** Position and size are shares of the picture, the centre is 0. */
+export interface Mask {
+  shape: MaskShape
+  x: number
+  y: number
+  width: number
+  height: number
+  rotation: number
+  feather: number
+  round: number
+  invert: boolean
+}
+
+/** Colour settings. Zero changes nothing; the first seven go from -1 to 1, the rest from 0 to 1. */
+export interface Grade {
+  exposure: number
+  contrast: number
+  highlights: number
+  shadows: number
+  saturation: number
+  temperature: number
+  tint: number
+  fade: number
+  split: number
+  sharpen: number
+  vignette: number
+}
+
+export type TransitionType = 'dissolve' | 'black' | 'white' | 'slide' | 'wipe' | 'circle' | 'zoom' | 'blur'
+export type Direction = 'left' | 'right' | 'up' | 'down'
+export interface Transition {
+  type: TransitionType
+  duration: number
+  direction: Direction
+}
+
+export interface MediaClip extends ClipBase {
+  type: 'media'
+  mediaId: string
+  kind: 'video' | 'audio' | 'image'
+  /** Offset in the source file where the clip starts. */
+  offset: number
+  speed: number
+  volume: number
+  fit: 'contain' | 'cover'
+  flipX: boolean
+  cutout?: boolean
+  voice?: 'clean' | 'studio'
+  /** Replaces the constant speed. */
+  curve?: SpeedPoint[]
+  mask?: Mask
+  color?: Grade
+  /** Change from the previous clip. Works while the two clips touch. */
+  transition?: Transition
+  /** Strength of the camera smoothing, 0..1. */
+  steady?: number
+  tracking?: Tracking
+  cover?: Cover
+  /** Keeps the tracked object where the clip has its centre. */
+  centred?: boolean
+  /** Better copy of the file that is being made: enlarged or with more frames. It takes the place of the file when it is ready. */
+  larger?: { mediaId: string; from: number; how?: 'smooth' }
+}
+
+export interface Word {
+  text: string
+  /** Relative to the start of the clip. */
+  start: number
+  end: number
+}
+
+export type ActiveWord = 'none' | 'color' | 'box' | 'reveal'
+export type TextAnimation = 'none' | 'fade' | 'pop' | 'rise' | 'type'
+
+export interface TextStyle {
+  font: string
+  weight: number
+  italic: boolean
+  uppercase: boolean
+  /** Share of the shorter side of the frame. */
+  size: number
+  color: string
+  strokeColor: string
+  /** Share of the font size. */
+  strokeWidth: number
+  shadow: number
+  boxColor: string
+  boxOpacity: number
+  align: 'left' | 'center' | 'right'
+  letterSpacing: number
+  lineHeight: number
+  /** Share of the frame width. */
+  maxWidth: number
+  activeWord: ActiveWord
+  activeColor: string
+  animation: TextAnimation
+}
+
+export interface TextClip extends ClipBase {
+  type: 'text'
+  text: string
+  style: TextStyle
+  /** Set on captions, where every word has its own time. */
+  words?: Word[]
+}
+
+export type Clip = MediaClip | TextClip
+
+export interface Track {
+  id: string
+  kind: 'video' | 'audio' | 'text'
+  name: string
+  muted: boolean
+  hidden: boolean
+  /** Style and position changes apply to every clip of a captions track. */
+  captions?: boolean
+  clips: Clip[]
+}
+
+export interface Project {
+  id: string
+  name: string
+  aspect: Aspect
+  fps: number
+  background: string
+  /** The first track is drawn on top. */
+  tracks: Track[]
+  createdAt: number
+  updatedAt: number
+}
+
+export interface ProjectSummary {
+  id: string
+  name: string
+  aspect: Aspect
+  duration: number
+  updatedAt: number
+  cover: boolean
+}
+
+export interface Transcript {
+  language: string
+  words: Word[]
+}
+
+export interface TranscribeJob {
+  id: string
+  status: 'running' | 'done' | 'error'
+  progress: number
+  stage: string
+  error?: string
+  result?: Transcript
+}
