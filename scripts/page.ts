@@ -1,6 +1,7 @@
 // Builds the project page in three languages: docs/index.html (Ukrainian), docs/en.html, docs/ru.html.
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { ALL } from './all-features.ts'
 
 const SITE = 'https://kittqatest-cloud.github.io/splyka/'
 const REPO = 'https://github.com/kittqatest-cloud/splyka'
@@ -42,6 +43,7 @@ const pages: Record<'uk' | 'en' | 'ru', Page> = {
       ['Субтитри самі', 'Розпізнає мовлення 25 європейськими мовами й підсвічує кожне слово.'],
       ['Монтаж за текстом', 'Видаліть слово в розшифровці, і воно зникне з відео. Паузи прибирає одна кнопка.'],
       ['Вертикальна версія', 'Робить копію 9:16, у якій людина сама лишається в кадрі.'],
+      ['Потрібна довжина', 'Вкладає ролик у 15, 30, 60 або 90 секунд.'],
       ['Ролик із фото', 'Розставляє знімки під ритм музики, з рухом і переходами.'],
       ['Фон однією кнопкою', 'Вирізає людину з кадру без зеленого екрана.'],
       ['Будь-який предмет без фону', 'Клацніть по собаці, машині чи речі, і вона виріжеться з відео.'],
@@ -75,6 +77,7 @@ const pages: Record<'uk' | 'en' | 'ru', Page> = {
       ['Captions by themselves', 'Recognises speech in 25 European languages and lights up every word.'],
       ['Editing by text', 'Delete a word in the transcript and it is gone from the video. One button removes the pauses.'],
       ['Vertical version', 'Makes a 9:16 copy in which the person always stays in the frame.'],
+      ['The right length', 'Fits a video into 15, 30, 60 or 90 seconds.'],
       ['Video from photos', 'Puts pictures on the beat of the music, with motion and transitions.'],
       ['Background in one click', 'Cuts a person out of the shot without a green screen.'],
       ['Any object without its background', 'Click a dog, a car or a thing, and it is cut out of the video.'],
@@ -108,6 +111,7 @@ const pages: Record<'uk' | 'en' | 'ru', Page> = {
       ['Субтитры сами', 'Распознаёт речь на 25 европейских языках и подсвечивает каждое слово.'],
       ['Монтаж по тексту', 'Удалите слово в расшифровке, и оно исчезнет из видео. Паузы убирает одна кнопка.'],
       ['Вертикальная версия', 'Делает копию 9:16, в которой человек сам остаётся в кадре.'],
+      ['Нужная длина', 'Укладывает ролик в 15, 30, 60 или 90 секунд.'],
       ['Ролик из фото', 'Расставляет снимки под ритм музыки, с движением и переходами.'],
       ['Фон одной кнопкой', 'Вырезает человека из кадра без зелёного экрана.'],
       ['Любой предмет без фона', 'Щёлкните по собаке, машине или вещи, и она вырежется из видео.'],
@@ -162,6 +166,13 @@ h2 { font: 800 clamp(44px, 6vw, 72px)/.95 Sofia, sans-serif; margin: 88px 0 26px
 .list { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 30px 44px; padding: 0; list-style: none }
 .list b { display: block; font: 800 32px/1.05 Sofia, sans-serif; margin-bottom: 5px }
 .list span { color: var(--soft) }
+.all { columns: 3 320px; column-gap: 44px }
+.all section { break-inside: avoid; margin-bottom: 34px }
+.all h3 { font: 800 32px/1.05 Sofia, sans-serif; color: var(--film); margin-bottom: 8px }
+.all ul { padding-left: 19px; color: var(--soft); font-size: 17px; line-height: 1.42 }
+.all li { margin-bottom: 7px }
+.all li::marker { color: var(--tape) }
+.more { margin-top: 34px }
 figure img { display: block; width: 100%; height: auto; border-radius: 14px }
 figcaption { color: var(--soft); margin-top: 10px; font-size: 16px }
 .button { display: inline-block; margin-bottom: 34px; padding: 17px 30px; border-radius: 14px; background: var(--tape); color: #201703; font: 700 20px/1.2 Golos, sans-serif; text-decoration: none }
@@ -207,9 +218,15 @@ ${css}
   <ul class="list">
 ${p.features.map(([name, text]) => `    <li><b>${name}</b><span>${text}</span></li>`).join('\n')}
   </ul>
+  <p class="more"><a href="#all">${ALL[lang as keyof typeof ALL].title}</a></p>
 
   <h2>${p.looks}</h2>
   <figure><img src="shots/${p.file === 'ru.html' ? 'editor' : 'editor-en'}.jpg" width="1600" height="1000" alt="${p.shotAlt}" loading="lazy"><figcaption>${p.shot}</figcaption></figure>
+
+  <h2 id="all">${ALL[lang as keyof typeof ALL].title}</h2>
+  <div class="all">
+${ALL[lang as keyof typeof ALL].groups.map(([name, items]) => `    <section><h3>${name}</h3><ul>${items.map(i => `<li>${i}</li>`).join('')}</ul></section>`).join('\n')}
+  </div>
 
   <h2 id="download">${p.run}</h2>
   <a class="button" href="${ZIP}">${p.download}</a>

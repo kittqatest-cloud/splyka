@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { clamp, frameSize, sourceTime, transformAt } from '../../shared/timeline.ts'
 import type { Clip, MediaClip, Project, TextClip } from '../../shared/types.ts'
+import { clock, exactClock } from '../../shared/clock.ts'
 import { applyFix } from '../../shared/motion.ts'
 import { growth, hostOf, mediaBox, objectAt, objectOnFrame, offsetUnits, placeAt, seenBox, toPicture, type Box } from '../../shared/place.ts'
 import { textBox, visibleClips, type Ctx } from '../engine/compositor.ts'
@@ -8,10 +9,9 @@ import { player } from '../engine/player.ts'
 import { fixFor } from '../engine/steady.ts'
 import { loadFonts } from '../fonts.ts'
 import { cutObject, importFiles, pickFiles, report, setClicks, setTransform, trackObject, useStore } from '../store.ts'
-import { timecode } from './fields.tsx'
 import { GALLERY, onPhone } from '../device.ts'
 import { Icon, IconButton } from './Icon.tsx'
-import { tr } from '../lang.ts'
+import { lang, tr } from '../lang.ts'
 
 const measure = document.createElement('canvas').getContext('2d') as Ctx
 
@@ -300,7 +300,7 @@ export function Preview() {
         </div>
       </div>
       <div className="transport">
-        <span className="time"><b>{timecode(time, project.fps)}</b> / <Total /></span>
+        <span className="time"><b>{exactClock(time, lang === 'ru' ? ',' : '.')}</b> / <Total /></span>
         <div>
           <IconButton icon="start" label={tr('В начало (Home)')} onClick={() => player.seek(0)} />
           <button type="button" className="play" aria-label={playing ? tr('Пауза (пробел)') : tr('Смотреть (пробел)')} title={playing ? tr('Пауза (пробел)') : tr('Смотреть (пробел)')} onClick={player.toggle}>
@@ -322,7 +322,7 @@ export function toggleFull() {
 function Total() {
   const project = useStore(s => s.project)!
   const end = Math.max(0, ...project.tracks.flatMap(t => t.clips.map(c => c.start + c.duration)))
-  return <>{timecode(end, project.fps)}</>
+  return <>{clock(Math.round(end))}</>
 }
 
 /** What the network has taken for the object, painted over the picture, and the places of the clicks. */

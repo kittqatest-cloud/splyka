@@ -4,6 +4,7 @@
 
 A local video editor: timeline, titles, automatic captions, export up to 4K with no watermark.
 Editing by text: delete a word in the transcript and it is cut out of the video, one button removes pauses and filler words.
+A video fitted into 15, 30, 60 or 90 seconds by one press.
 A copy for another frame shape that keeps the person inside, a video from a pile of photos on the beat of the music.
 Keyframes, speed curves, crop, masks, colour, LUTs, green screen, effects, stickers and transitions.
 Any object cut out of a video by a click, a title behind a person by one button.
@@ -48,6 +49,7 @@ The connection is plain http inside the home network, so do not turn it on in a 
 - `server/launch.ts` start of the packaged program, `installer/` builds the zip and an unpublished MSI installer (WiX 5)
 - `server/*-worker.ts` one process per model: matting, denoise, speech, transcribe
 - `src/lang.ts` picks the language and `src/english.ts` has the English texts; the Russian ones are the keys, and a test finds missing ones
+- `shared/fit.ts` shortens a video to a length: what stays of every clip
 - `shared/guide.ts` works out the next step of a new video, `src/components/Guide.tsx` shows it
 - `src/engine/compositor.ts` draws a frame; the preview and the export share it
 - `src/engine/effects.ts` colour and masks in one WebGL shader, `src/engine/transitions.ts` joins two clips

@@ -1,10 +1,12 @@
-import { findClip, previousClip, sourceEnd, transitionInto } from '../../shared/timeline.ts'
+import { findClip, previousClip, sourceEnd, transitionInto, projectDuration } from '../../shared/timeline.ts'
 import type { Animated, Direction, Mask, MaskShape, MediaClip, Project, SoundVersion, TextClip, Track, Transition } from '../../shared/types.ts'
+import { clock } from '../../shared/clock.ts'
+import { canFit } from '../../shared/fit.ts'
 import { player } from '../engine/player.ts'
 import { FONTS } from '../fonts.ts'
 import { MASK_NAMES, newMask, TRANSITIONS } from '../presets.ts'
 import {
-  clearMarkers, derive, edit, putBehind, reframe, resetTransform, setAllTransitions, setClip, setPace, setProject, setStyle, setText, setTransform, setVolume, updateClip, useStore, type ClipTab,
+  clearMarkers, derive, edit, fitInto, putBehind, reframe, report, resetTransform, setAllTransitions, setClip, setPace, setProject, setStyle, setText, setTransform, setVolume, updateClip, useStore, type ClipTab,
 } from '../store.ts'
 import { CropSettings, DetachButton, EffectSettings, KeySettings, LutSettings, MusicSettings, ObjectSettings } from './Extras.tsx'
 import { ColorSettings } from './Looks.tsx'
@@ -37,10 +39,18 @@ export function Inspector() {
 function ProjectSettings() {
   const guided = useGuideOn()
   const project = useStore(s => s.project)!
+  const lengths = [15, 30, 60, 90].filter(s => canFit(project, s))
   const shapes = ([['9:16', tr('вертикальная')], ['1:1', tr('квадрат')], ['4:5', tr('для ленты')], ['16:9', tr('горизонтальная')]] as [Project['aspect'], string][]).filter(([aspect]) => aspect !== project.aspect)
   const filled = project.tracks.some(t => t.kind === 'video' && t.clips.length)
   return (
     <>
+    {lengths.length > 0 && (
+      <Section title={tr('Длина ролика')}>
+        <p className="hint">{tr('Сейчас {0}. Уложить в:', clock(Math.round(projectDuration(project))))}</p>
+        <div className="chips">{lengths.map(s => <button type="button" key={s} onClick={() => fitInto(s).catch(report)}>{tr('{0} с', s)}</button>)}</div>
+        <p className="hint">{tr('Короткие клипы останутся целыми, длинные подрежутся поровну. Титры и музыка сдвинутся вместе с ними.')}</p>
+      </Section>
+    )}
     <Section title={tr('Ролик')}>
       <Select label={tr('Формат')} value={project.aspect} onChange={aspect => setProject({ aspect })} options={[['9:16', '9:16'], ['16:9', '16:9'], ['1:1', '1:1'], ['4:5', '4:5']]} />
       <Select label={tr('Кадров в секунду')} value={project.fps} onChange={fps => setProject({ fps })} options={[[24, '24'], [25, '25'], [30, '30'], [50, '50'], [60, '60']]} />

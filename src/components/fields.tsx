@@ -114,13 +114,6 @@ export function Check({ label, value, onChange }: { label: string; value: boolea
   )
 }
 
-export function timecode(t: number, fps = 30) {
-  const frames = Math.round(t * fps)
-  const s = Math.floor(frames / fps)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${pad(Math.floor(s / 60))}:${pad(s % 60)}:${pad(Math.round(frames % fps))}`
-}
-
 export const megabytes = (bytes: number) => (bytes >= 1e9 ? tr('{0} ГБ', (bytes / 1e9).toFixed(1)) : tr('{0} МБ', Math.max(0.1, bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)))
 
-export const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
+export { clock } from '../../shared/clock.ts'

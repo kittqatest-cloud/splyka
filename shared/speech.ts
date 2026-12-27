@@ -147,7 +147,8 @@ export function cutRanges(project: Project, trackId: string, wanted: Range[]): P
         rest = null
         break
       }
-      rest = splitClip(rest, b)?.[1] ?? null
+      // Rounding to frames may move the end of a cut a hair into the next clip: that clip stays whole.
+      if (b - rest.start >= MIN_CLIP / 2) rest = splitClip(rest, b)?.[1] ?? null
     }
     if (rest) out.push(rest)
     return out.map(c => ({ ...c, start: move(c.start) }))

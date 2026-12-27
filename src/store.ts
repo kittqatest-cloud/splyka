@@ -10,12 +10,14 @@ import { enlargedFps, type SmoothPlan } from '../shared/smooth.ts'
 import { cutRanges, punchIn, type Range } from '../shared/speech.ts'
 import type { Animated, Clip, Derived, Ease, ImportResult, Media, MediaClip, Project, SpeedPoint, TextClip, TextStyle, Track, Transform, Transition, Word } from '../shared/types.ts'
 import { api, type Click } from './api.ts'
+import { clock } from '../shared/clock.ts'
+import { fitProject, mainTrack } from '../shared/fit.ts'
 import { onPhone } from './device.ts'
 import { player } from './engine/player.ts'
 import { fixFor } from './engine/steady.ts'
 import { wantedParts } from './parts.ts'
 import { baseTransform } from './presets.ts'
-import { loadWords } from './sound.ts'
+import { loadPeaks, loadWords, loudnessOf } from './sound.ts'
 import { decimal, locale, tr } from './lang.ts'
 
 export type Panel = 'media' | 'text' | 'captions' | 'voice' | 'words' | 'stickers'
@@ -786,6 +788,19 @@ export async function writeDown(mediaId: string, language: string, onProgress: (
 }
 
 /** Takes stretches out of the project and closes the gaps. */
+/** Shortens the video to a length: long clips lose their quieter parts. */
+export async function fitInto(seconds: number) {
+  const id = get().project?.id
+  const main = get().project && mainTrack(get().project!)
+  if (!main) return
+  await Promise.all([...new Set(main.clips.flatMap(c => (c.type === 'media' && c.kind === 'video' ? [c.mediaId] : [])))].map(loadPeaks))
+  if (get().project?.id !== id) return
+  edit(p => fitProject(p, seconds, loudnessOf))
+  prune()
+  player.seek(0)
+  notify(tr('Теперь ролик длится {0}. Из длинных клипов остались места, где больше звука.', clock(Math.round(duration()))), { label: tr('Вернуть'), run: undo })
+}
+
 export function cutTimes(trackId: string, ranges: Range[], closer: boolean) {
   const total = projectDuration(get().project!)
   edit(p => {

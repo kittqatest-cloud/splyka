@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { canFit } from '../../shared/fit.ts'
 import { nextStep, STEPS, type Step } from '../../shared/guide.ts'
 import { onPhone } from '../device.ts'
 import { useStore, type Panel } from '../store.ts'
@@ -58,6 +59,7 @@ export function Guide() {
       <small>{STEPS.indexOf(step) + 1}/{STEPS.length}</small>
       <span>{TEXTS[step]}</span>
       {opens && <button type="button" className="go" onClick={() => useStore.setState({ panel: opens[0], sheet: 'panel' })}>{opens[1]}</button>}
+      {step === 'trim' && canFit(project, 15) && <button type="button" className="go" onClick={() => useStore.setState({ selection: [], sheet: 'settings' })}>{tr('Укоротить')}</button>}
       {step !== 'add' && <button type="button" className="quiet" onClick={() => skip(project.id, step)}>{tr('Пропустить')}</button>}
       {!onPhone && <IconButton icon="close" size={14} label={tr('Выключить подсказки')} onClick={() => setGuide(false)} />}
     </div>

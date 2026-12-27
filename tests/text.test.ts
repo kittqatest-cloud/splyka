@@ -72,6 +72,12 @@ test('separated sound is cut together with its picture, a locked track is not to
   assert.equal(cutRanges(locked, 'v', [[2, 4]]).tracks[2], locked.tracks[2])
 })
 
+test('a cut that ends a hair inside the next clip does not take that clip away', () => {
+  const p = project([clip('a', 'talk', 0, 59.02), clip('b', 'nature', 59.03, 12.5)])
+  const next = cutRanges(p, 'v', [[5, 59.03]])
+  assert.deepEqual(next.tracks[1].clips.map(c => Number(c.duration.toFixed(1))), [5, 12.5])
+})
+
 test('cuts at the edges leave no splinters', () => {
   const p = project([clip('a', 'talk', 0, 4), clip('b', 'talk', 4, 4, 4)])
   const next = cutRanges(p, 'v', [[3, 3.96], [4.03, 5]])

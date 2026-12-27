@@ -133,6 +133,12 @@ export const ENGLISH: Record<string, string> = {
   'Пропустить': 'Skip',
   'Выключить подсказки': 'Turn the hints off',
   'Подсказывать следующий шаг': 'Suggest the next step',
+  'Укоротить': 'Shorten',
+  'Длина ролика': 'Length of the video',
+  'Сейчас {0}. Уложить в:': 'Now {0}. Fit into:',
+  '{0} с': '{0} s',
+  'Короткие клипы останутся целыми, длинные подрежутся поровну. Титры и музыка сдвинутся вместе с ними.': 'Short clips stay whole, long ones are cut to the same length. Titles and music move along.',
+  'Теперь ролик длится {0}. Из длинных клипов остались места, где больше звука.': 'The video is now {0} long. The parts with the most sound stay from long clips.',
   // Editor
   'К проектам': 'To projects',
   'Название проекта': 'Project name',
