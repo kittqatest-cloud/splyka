@@ -277,7 +277,22 @@ function drawText(ctx: Ctx, clip: TextClip, at: Transform, W: number, H: number,
     ctx.shadowColor = 'transparent'
   } else if (s.shadow > 0) shadow()
   for (const { word, text, active: on } of shown) {
-    ctx.fillStyle = on && s.activeWord === 'color' ? s.activeColor : s.color
+    ctx.fillStyle = on && (s.activeWord === 'color' || s.activeWord === 'light') ? s.activeColor : s.color
+    if (s.activeWord !== 'light' || !timed.length) {
+      ctx.fillText(text, word.x, word.y)
+      continue
+    }
+    ctx.save()
+    if (word.index > active) ctx.globalAlpha = alpha * 0.38
+    else if (on) {
+      // The word that sounds jumps up a little and settles.
+      const jump = 1 - clamp((local - timed[active].start) / 0.18, 0, 1)
+      const [cx, cy] = [word.x + word.width / 2, word.y]
+      ctx.translate(cx, cy - size * 0.07 * jump)
+      ctx.scale(1 + 0.07 * jump, 1 + 0.07 * jump)
+      ctx.translate(-cx, -cy)
+    }
     ctx.fillText(text, word.x, word.y)
+    ctx.restore()
   }
 }

@@ -245,8 +245,8 @@ function TextSettings({ clip, track }: { clip: TextClip; track: Track }) {
         <Select label="Появление" value={s.animation} onChange={animation => set({ animation })} options={[['none', 'Сразу'], ['fade', 'Проявить'], ['rise', 'Снизу вверх'], ['pop', 'Толчок'], ['type', 'По буквам']]} />
         {clip.words && (
           <>
-            <Select label="Звучащее слово" value={s.activeWord} onChange={activeWord => set({ activeWord })} options={[['none', 'Не выделять'], ['color', 'Цветом'], ['box', 'Плашкой'], ['reveal', 'Слова по очереди']]} />
-            {(s.activeWord === 'color' || s.activeWord === 'box') && <Color label="Цвет выделения" value={s.activeColor} onChange={activeColor => set({ activeColor })} />}
+            <Select label="Звучащее слово" value={s.activeWord} onChange={activeWord => set({ activeWord })} options={[['none', 'Не выделять'], ['color', 'Цветом'], ['box', 'Плашкой'], ['reveal', 'Слова по очереди'], ['light', 'Загораются']]} />
+            {['color', 'box', 'light'].includes(s.activeWord) && <Color label="Цвет выделения" value={s.activeColor} onChange={activeColor => set({ activeColor })} />}
           </>
         )}
         {!track.captions && <Fades clip={clip} />}

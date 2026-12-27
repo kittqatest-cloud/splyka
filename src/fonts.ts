@@ -28,6 +28,9 @@ import '@fontsource/lora/latin-500.css'
 import '@fontsource/lora/cyrillic-500.css'
 import '@fontsource/lora/latin-700.css'
 import '@fontsource/lora/cyrillic-700.css'
+import '@fontsource/sofia-sans-extra-condensed/latin-600.css'
+import '@fontsource/sofia-sans-extra-condensed/latin-800.css'
+import './fonts/sofia.css'
 import type { TextStyle } from '../shared/types.ts'
 
 /** Normal and bold weight of every bundled font. All of them have Cyrillic letters. */
@@ -35,6 +38,7 @@ export const FONTS: Record<string, [number, number]> = {
   'Golos Text': [500, 700],
   Montserrat: [500, 800],
   Rubik: [500, 900],
+  'Sofia Sans Extra Condensed': [600, 800],
   Oswald: [500, 700],
   Unbounded: [500, 800],
   Lora: [500, 700],

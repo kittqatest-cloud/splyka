@@ -1,6 +1,6 @@
 # Splyka
 
-**Page and one-minute video:** https://kittqatest-cloud.github.io/splyka/
+**Page and one-minute video:** [Українська](https://kittqatest-cloud.github.io/splyka/), [English](https://kittqatest-cloud.github.io/splyka/en.html), [Русский](https://kittqatest-cloud.github.io/splyka/ru.html)
 
 A local video editor: timeline, titles, automatic captions, export up to 4K with no watermark.
 Keyframes, speed curves, masks, colour and transitions.
@@ -21,7 +21,7 @@ Needs Node.js 24 or newer and Chrome or Edge. Double-click `start.cmd`, or:
 ## Where things are
 
 - `data/media` imported files, `data/projects` projects, `data/exports` finished videos, `data/trash` removed items
-- `docs/` the project page with a one-minute presentation, edited in the editor itself; `brand/` the logo
+- `docs/` the project page in three languages (`npm run page` builds it from `scripts/page.ts`) with a one-minute presentation, edited in the editor itself; `brand/` the logo
 - `shared/` data model and timeline maths, covered by `npm test` (the sound and storage tests need FFmpeg from `npm run setup`)
 - `server/` import, sound mix, speech recognition, final MP4, disk space
 - `server/transcribe-worker.ts` captions: a fast model for 25 European languages, Whisper for the others; `server/speech-pieces.ts` splits the sound and fits words to the voice
@@ -69,5 +69,6 @@ FFmpeg (GPL build by gyan.dev), Whisper small (Apache 2.0), Robust Video Matting
 Supertonic 3 voices (OpenRAIL-M: say in a published video that the voice is synthetic).
 
 npm packages include sherpa-onnx (Apache 2.0), ONNX Runtime (MIT), Mediabunny (MPL 2.0) and fonts under the SIL Open Font License.
+`src/fonts/` has Sofia Sans Extra Condensed with the usual Cyrillic letters as the default ones.
 
-The footage of the presentation is from Mixkit (Stock Video Free License), its narrator is a synthetic voice.
+The footage of the presentation is from Mixkit (Stock Video Free License), its narrators are synthetic voices.

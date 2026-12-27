@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Splyka: видеоредактор на вашем компьютере</title>
+<meta name="description" content="Субтитры, удаление фона, слежение за объектом, плавное замедление и экспорт до 4K. Всё считается на вашем компьютере.">
+<link rel="canonical" href="https://kittqatest-cloud.github.io/splyka/ru.html">
+<link rel="alternate" hreflang="uk" href="https://kittqatest-cloud.github.io/splyka/">
+<link rel="alternate" hreflang="en" href="https://kittqatest-cloud.github.io/splyka/en.html">
+<link rel="alternate" hreflang="ru" href="https://kittqatest-cloud.github.io/splyka/ru.html">
+<meta property="og:title" content="Splyka: видеоредактор на вашем компьютере">
+<meta property="og:description" content="Субтитры, удаление фона, слежение за объектом, плавное замедление и экспорт до 4K. Всё считается на вашем компьютере.">
+<meta property="og:image" content="https://kittqatest-cloud.github.io/splyka/poster-ru.jpg">
+<link rel="icon" href="splyka-mark.svg">
+<style>
+@font-face { font-family: Sofia; font-weight: 800; font-display: swap; src: url(fonts/sofia-sans-extra-condensed-latin-800-normal.woff2) }
+@font-face { font-family: Sofia; font-weight: 800; font-display: swap; src: url(fonts/sofia-sans-extra-condensed-cyrillic-800-normal.woff2); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116 }
+@font-face { font-family: Golos; font-weight: 500; font-display: swap; src: url(fonts/golos-text-latin-500-normal.woff2) }
+@font-face { font-family: Golos; font-weight: 500; font-display: swap; src: url(fonts/golos-text-cyrillic-500-normal.woff2); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116 }
+@font-face { font-family: Golos; font-weight: 700; font-display: swap; src: url(fonts/golos-text-latin-700-normal.woff2) }
+@font-face { font-family: Golos; font-weight: 700; font-display: swap; src: url(fonts/golos-text-cyrillic-700-normal.woff2); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116 }
+@font-face { font-family: Unbounded; font-weight: 800; font-display: swap; src: url(fonts/unbounded-latin-800-normal.woff2) }
+:root { --ground: #0d1118; --ink: #f2f0eb; --soft: #a9b0b8; --tape: #f5b83d; --film: #a9cbe5; --panel: #171d27; color-scheme: dark }
+* { box-sizing: border-box; margin: 0 }
+body { background: radial-gradient(900px 620px at 8% 0, #22364a, transparent), radial-gradient(900px 700px at 100% 620px, #3d3017, transparent), var(--ground); color: var(--ink); font: 500 18px/1.55 Golos, sans-serif }
+main, header, footer { width: min(1160px, 100% - 40px); margin-inline: auto }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; padding: 22px 0 }
+.brand { display: flex; align-items: center; gap: 12px; margin-right: auto; font: 800 24px Unbounded, sans-serif; letter-spacing: -.04em }
+.brand img { width: 34px }
+nav { display: flex; gap: 4px }
+nav a { padding: 5px 11px; border-radius: 8px; color: var(--soft); text-decoration: none }
+nav a:hover { color: var(--ink) }
+nav a[aria-current] { background: var(--panel); color: var(--ink) }
+a { color: var(--tape); text-underline-offset: 3px }
+a:focus-visible, video:focus-visible { outline: 3px solid var(--tape); outline-offset: 3px }
+h1 { font: 800 clamp(76px, 15.5vw, 200px)/.84 Sofia, sans-serif; letter-spacing: -.01em; margin: 34px 0 26px }
+h1 span { display: inline-block; margin-right: .16em }
+h1 span:nth-child(2) { color: var(--tape) }
+h1 span:nth-child(3) { color: var(--film) }
+.lead { max-width: 58ch; font-size: 20px; color: var(--soft); margin-bottom: 34px }
+video { display: block; width: 100%; aspect-ratio: 16/9; border-radius: 18px; background: #000 }
+h2 { font: 800 clamp(44px, 6vw, 72px)/.95 Sofia, sans-serif; margin: 88px 0 26px }
+.list { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 30px 44px; padding: 0; list-style: none }
+.list b { display: block; font: 800 32px/1.05 Sofia, sans-serif; margin-bottom: 5px }
+.list span { color: var(--soft) }
+figure img { display: block; width: 100%; height: auto; border-radius: 14px }
+figcaption { color: var(--soft); margin-top: 10px; font-size: 16px }
+pre { overflow: auto; padding: 22px 24px; border-radius: 14px; background: var(--panel); font: 16px/1.6 ui-monospace, Consolas, monospace }
+.note { color: var(--soft); margin: 18px 0; max-width: 66ch }
+footer { color: var(--soft); font-size: 15px; padding: 60px 0 44px }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand"><img src="splyka-mark.svg" alt="">Splyka</span>
+  <nav><a href="./" lang="uk" hreflang="uk">Українська</a><a href="en.html" lang="en" hreflang="en">English</a><a href="ru.html" lang="ru" hreflang="ru" aria-current="page">Русский</a></nav>
+  <a href="https://github.com/kittqatest-cloud/splyka">Код на GitHub</a>
+</header>
+<main>
+  <h1><span>Снял.</span> <span>Склеил.</span> <span>Выложил.</span></h1>
+  <p class="lead">Splyka это видеоредактор, который работает прямо на вашем компьютере: без подписки, без водяных знаков и без отправки видео в интернет.</p>
+  <video src="splyka-promo-ru.mp4" poster="poster-ru.jpg" controls playsinline preload="metadata"></video>
+
+  <h2>Что умеет</h2>
+  <ul class="list">
+    <li><b>Субтитры сами</b><span>Распознаёт речь на 25 европейских языках и подсвечивает каждое слово.</span></li>
+    <li><b>Фон одной кнопкой</b><span>Вырезает человека из кадра без зелёного экрана.</span></li>
+    <li><b>Слежение за объектом</b><span>Закроет лицо мозаикой, прикрепит надпись или удержит в центре.</span></li>
+    <li><b>Ровная камера</b><span>Убирает дрожание, силу можно менять в любой момент.</span></li>
+    <li><b>Плавное замедление</b><span>Нейросеть рисует недостающие кадры, в том числе по кривой скорости.</span></li>
+    <li><b>Чистый голос</b><span>Убирает шум улицы и выравнивает громкость.</span></li>
+    <li><b>Озвучка текста</b><span>Мужские и женские голоса на русском, украинском и английском.</span></li>
+    <li><b>Качество выше</b><span>Увеличивает видео и картинки до Full HD и 4K.</span></li>
+    <li><b>Обычный монтаж</b><span>Ключевые кадры, маски, цвет, переходы, титры. Экспорт до 4K.</span></li>
+  </ul>
+
+  <h2>Как выглядит</h2>
+  <figure><img src="shots/editor.jpg" width="1600" height="1000" alt="Окно редактора: медиатека, просмотр, настройки клипа и таймлайн" loading="lazy"><figcaption>Таймлайн, просмотр и настройки клипа в одном окне.</figcaption></figure>
+
+  <h2>Как запустить</h2>
+  <p class="note">Нужны Windows, Node.js 24 и Chrome или Edge. Скачайте код и дважды щёлкните <b>start.cmd</b> или выполните:</p>
+  <pre>npm install
+npm run setup   # FFmpeg, модели и голоса, около 2,5 ГБ
+npm run build
+npm start       # http://localhost:4790</pre>
+  <p class="note">Это личный проект. Нейросети работают на видеокарте или процессоре, поэтому на слабом компьютере обработка займёт больше времени.</p>
+</main>
+<footer>Кадры в ролике: Mixkit. Голос за кадром синтезирован. Модели и их лицензии перечислены в README.</footer>
+</body>
+</html>

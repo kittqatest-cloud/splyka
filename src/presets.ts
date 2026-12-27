@@ -14,6 +14,7 @@ export const TITLE_PRESETS = [
   preset('Заголовок', { size: 0.13, weight: 800, font: 'Montserrat', animation: 'rise' }),
   preset('Текст', { size: 0.065, weight: 500 }),
   preset('Афиша', { size: 0.15, font: 'Oswald', uppercase: true, letterSpacing: 0.04, animation: 'fade' }),
+  preset('Крупный', { size: 0.24, font: 'Sofia Sans Extra Condensed', weight: 800, lineHeight: 0.95, shadow: 0.5, animation: 'pop' }),
   preset('Плакат', { size: 0.1, font: 'Unbounded', weight: 800, color: '#141414', shadow: 0, boxColor: '#f2b63c', boxOpacity: 1, animation: 'pop' }),
   preset('Цитата', { size: 0.075, font: 'Lora', weight: 500, italic: true }),
   preset('От руки', { size: 0.13, font: 'Caveat', color: '#ffe9b8', animation: 'type' }),
@@ -22,6 +23,7 @@ export const TITLE_PRESETS = [
 export const CAPTION_PRESETS = [
   preset('Чистый', { size: 0.062, shadow: 0.6 }),
   preset('Контур', { size: 0.085, font: 'Rubik', weight: 900, uppercase: true, strokeWidth: 0.16, shadow: 0, activeWord: 'color', activeColor: '#ffd93b', animation: 'pop' }),
+  preset('Вспышка', { size: 0.105, font: 'Sofia Sans Extra Condensed', weight: 800, lineHeight: 1.02, shadow: 0.7, activeWord: 'light', activeColor: '#f5b83d' }),
   preset('Маркер', { size: 0.075, font: 'Montserrat', weight: 800, shadow: 0.3, activeWord: 'box', activeColor: '#e4572e' }),
   preset('Плашка', { size: 0.055, weight: 500, shadow: 0, boxOpacity: 0.72 }),
   preset('Накопление', { size: 0.08, font: 'Montserrat', weight: 800, shadow: 0.5, activeWord: 'reveal' }),

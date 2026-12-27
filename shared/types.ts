@@ -220,7 +220,8 @@ export interface Word {
   end: number
 }
 
-export type ActiveWord = 'none' | 'color' | 'box' | 'reveal'
+/** `light`: words that are still to come are dim, the one that sounds is coloured, the spoken ones stay bright. */
+export type ActiveWord = 'none' | 'color' | 'box' | 'reveal' | 'light'
 export type TextAnimation = 'none' | 'fade' | 'pop' | 'rise' | 'type'
 
 export interface TextStyle {
