@@ -120,7 +120,7 @@ export async function makeMedia(name: string, file: string, about: Pick<Media, '
   }).catch(async error => {
     if (!library.has(id)) return
     console.error('making a file failed', id, error.message)
-    Object.assign(media, { status: 'error', error: 'Не удалось сделать файл. Подробности в окне сервера.' })
+    Object.assign(media, { status: 'error', error: 'Не удалось сделать файл. Подробности в журнале Splyka.' })
     await saveMedia(media)
   }).finally(() => rm(part, { force: true, maxRetries: 10, retryDelay: 300 })).catch(error => console.error(error))
   return media

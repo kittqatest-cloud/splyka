@@ -16,6 +16,9 @@ export const fastReady = () => fastModel.every(f => existsSync(f))
 export const modelReady = () => modelFiles.every(f => existsSync(f))
 export const pathTooLong = () => process.platform === 'win32' && modelFiles.some(f => f.length >= 260)
 
+/** Languages of the fast model. The others go to Whisper. */
+export const FAST = ['bg', 'hr', 'cs', 'da', 'nl', 'en', 'et', 'fi', 'fr', 'de', 'el', 'hu', 'it', 'lv', 'lt', 'mt', 'pl', 'pt', 'ro', 'sk', 'sl', 'es', 'sv', 'ru', 'uk']
+
 const jobs = new Map<string, { job: TranscribeJob; cancel: () => void }>()
 export const getJob = (id: string) => jobs.get(id)?.job
 export const cancelJob = (id: string) => jobs.get(id)?.cancel()
@@ -48,6 +51,7 @@ export function startTranscribe(clips: MediaClip[], language: string): Transcrib
           if (!line.startsWith('{')) continue
           const message = JSON.parse(line)
           if (message.progress !== undefined) Object.assign(job, { progress: message.progress, stage: 'Распознаю речь' })
+          if (message.need) job.need = message.need
           if (message.words) job.result = {
             language: message.language,
             words: message.words.map((w: { text: string; start: number; end: number }) => ({ ...w, start: w.start + from, end: w.end + from })),
@@ -56,14 +60,14 @@ export function startTranscribe(clips: MediaClip[], language: string): Transcrib
       })
       child.stderr!.on('data', d => (errors = (errors + d).slice(-3000)))
       child.on('error', reject)
-      child.on('close', code => (code === 0 && job.result ? resolve() : reject(new Error(errors || `exit code ${code}`))))
+      child.on('close', code => (code === 0 && (job.result || job.need) ? resolve() : reject(new Error(errors || `exit code ${code}`))))
     })
-    Object.assign(job, { status: 'done', progress: 1 })
+    Object.assign(job, job.need ? { status: 'error', error: 'Для этого языка нужна ещё одна модель.' } : { status: 'done', progress: 1 })
   }
 
   run().catch(error => {
     if (!cancelled) console.error('transcribe failed', error.message)
-    Object.assign(job, { status: 'error', error: cancelled ? 'Остановлено' : 'Не удалось распознать речь. Подробности в окне сервера.' })
+    Object.assign(job, { status: 'error', error: cancelled ? 'Остановлено' : 'Не удалось распознать речь. Подробности в журнале Splyka.' })
   }).finally(() => rm(pcm, { force: true }))
   return job
 }

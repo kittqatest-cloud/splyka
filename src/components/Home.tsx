@@ -23,7 +23,7 @@ export function Home() {
   useEffect(() => void load(), [])
 
   const remove = async (p: ProjectSummary) => {
-    if (!confirm(`Убрать проект «${p.name}»? Файл проекта останется в папке data/trash.`)) return
+    if (!confirm(`Убрать проект «${p.name}»? Он останется в корзине Splyka.`)) return
     await api.removeProject(p.id).catch(report)
     load()
   }

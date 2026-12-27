@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
-import { api } from './api.ts'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { api, askModel, modelRequest } from './api.ts'
 import { Editor } from './components/Editor.tsx'
 import { Home } from './components/Home.tsx'
+import { ModelDialog } from './components/ModelDialog.tsx'
 import { StorageDialog } from './components/StorageDialog.tsx'
-import { closeProject, leaveProject, notify, openProject, report, useStore } from './store.ts'
+import { closeProject, leaveProject, openProject, report, useStore } from './store.ts'
 
 const idFromHash = () => /^#\/p\/([\w-]+)$/.exec(location.hash)?.[1]
 
@@ -12,13 +13,14 @@ export function App() {
   const loaded = useStore(s => s.project?.id)
   const notice = useStore(s => s.notice)
   const storageOpen = useStore(s => s.storageOpen)
+  const request = useSyncExternalStore(modelRequest.subscribe, modelRequest.get)
   const goHome = useCallback(() => void leaveProject(), [])
 
   useEffect(() => {
     const onHash = () => setId(idFromHash())
     window.addEventListener('hashchange', onHash)
     api.status().then(s => {
-      if (!s.ffmpeg) notify('FFmpeg не найден. Запустите npm run setup в папке программы.')
+      if (!s.ffmpeg) void askModel('ffmpeg')
     }, report)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
@@ -36,6 +38,7 @@ export function App() {
     <>
       {id ? loaded === id && <Editor onHome={goHome} /> : <Home />}
       {storageOpen && <StorageDialog />}
+      {request && <ModelDialog key={request.id} request={request} />}
       {notice && (
         <div className="notice" role="status">
           <span>{notice.text}</span>

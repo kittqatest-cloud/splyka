@@ -3,21 +3,23 @@ import { join } from 'node:path'
 
 export const root = join(import.meta.dirname, '..')
 const data = process.env.SKLEYKA_DATA ?? join(root, 'data')
+// The installed program keeps its downloads apart from its own files.
+const tools = process.env.SPLYKA_TOOLS ?? join(root, 'tools')
 
 export const paths = {
   dist: join(root, 'dist'),
-  tools: join(root, 'tools'),
-  matting: join(root, 'tools', 'matting.onnx'),
-  denoise: join(root, 'tools', 'denoise.onnx'),
-  tracking: join(root, 'tools', 'track.onnx'),
-  upscale: join(root, 'tools', 'upscale.onnx'),
-  between: join(root, 'tools', 'between.onnx'),
-  supertonic: join(root, 'tools', 'supertonic'),
-  ffmpeg: join(root, 'tools', 'ffmpeg', 'ffmpeg.exe'),
-  ffprobe: join(root, 'tools', 'ffmpeg', 'ffprobe.exe'),
+  tools,
+  matting: join(tools, 'matting.onnx'),
+  denoise: join(tools, 'denoise.onnx'),
+  tracking: join(tools, 'track.onnx'),
+  upscale: join(tools, 'upscale.onnx'),
+  between: join(tools, 'between.onnx'),
+  supertonic: join(tools, 'supertonic'),
+  ffmpeg: join(tools, 'ffmpeg', 'ffmpeg.exe'),
+  ffprobe: join(tools, 'ffmpeg', 'ffprobe.exe'),
   media: join(data, 'media'),
   projects: join(data, 'projects'),
-  exports: join(data, 'exports'),
+  exports: process.env.SPLYKA_EXPORTS ?? join(data, 'exports'),
   temp: join(data, 'temp'),
   trash: join(data, 'trash'),
 }

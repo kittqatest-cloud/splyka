@@ -62,7 +62,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         <>
           <h2>Ролик готов</h2>
           <video src={`/exports/${encodeURIComponent(result.file)}`} controls />
-          <p>{result.file}<br /><small>{result.width}×{result.height}, {megabytes(result.size)}. Лежит в папке data/exports.</small></p>
+          <p>{result.file}<br /><small>{result.width}×{result.height}, {megabytes(result.size)}. Лежит в папке {result.folder}.</small></p>
           <footer>
             <button type="button" onClick={() => dialog.current!.close()}>Закрыть</button>
             <a className="button" href={`/exports/${encodeURIComponent(result.file)}`} download={result.file}>Скачать</a>

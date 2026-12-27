@@ -1,21 +1,18 @@
 // Makes processed versions of a file, one at a time: each of them loads the whole computer.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import { rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Derived, Media } from '../shared/types.ts'
 import { ffmpeg } from './ffmpeg.ts'
 import { derivedFile, getMedia, makeMedia, mediaDir, saveMedia } from './media.ts'
 import { findMotion } from './motion.ts'
-import { paths } from './paths.ts'
 
 const FAILED: Record<Derived, string> = {
-  cutout: 'Не удалось убрать фон. Подробности в окне сервера.',
-  clean: 'Не удалось очистить звук. Подробности в окне сервера.',
-  studio: 'Не удалось обработать голос. Подробности в окне сервера.',
-  motion: 'Не удалось определить движение камеры. Подробности в окне сервера.',
+  cutout: 'Не удалось убрать фон. Подробности в журнале Splyka.',
+  clean: 'Не удалось очистить звук. Подробности в журнале Splyka.',
+  studio: 'Не удалось обработать голос. Подробности в журнале Splyka.',
+  motion: 'Не удалось определить движение камеры. Подробности в журнале Splyka.',
 }
-export const deriveReady = (kind: Derived) => existsSync({ cutout: paths.matting, clean: paths.denoise, studio: paths.denoise, motion: paths.ffmpeg }[kind])
 
 let queue = Promise.resolve()
 const running = new Map<string, { child?: ChildProcess; cancelled: boolean }>()
@@ -106,8 +103,6 @@ export function cancelDerive(id: string, kind?: Derived) {
   }
 }
 
-export const smoothReady = () => existsSync(paths.between)
-export const enlargeReady = () => existsSync(paths.upscale)
 /** Longer side of the largest picture the editor makes. */
 export const LARGEST = 3840
 

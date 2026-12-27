@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { createReadStream, existsSync } from 'node:fs'
+import { createReadStream } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Voice } from '../shared/types.ts'
@@ -12,7 +12,7 @@ const VOICES: Voice[] = [
   ...['M1', 'M2', 'M3', 'M4', 'M5'].map((id, i) => ({ id, name: `Мужской ${i + 1}` })),
   ...['F1', 'F2', 'F3', 'F4', 'F5'].map((id, i) => ({ id, name: `Женский ${i + 1}` })),
 ]
-export const listVoices = (): Voice[] => VOICES.filter(v => existsSync(join(paths.supertonic, 'vocoder.onnx')) && existsSync(join(paths.supertonic, 'styles', `${v.id}.json`)))
+export const listVoices = (): Voice[] => VOICES
 
 /** Says the text and puts the recording into the library as an ordinary sound file. */
 export async function speak(text: string, voiceId: string, speed: number) {

@@ -24,7 +24,7 @@ export function pickFiles(signal?: AbortSignal): Promise<string[]> {
     const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-EncodedCommand', Buffer.from(SCRIPT, 'utf16le').toString('base64')], {
       windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], signal,
       env: {
-        ...process.env, SKLEYKA_TITLE: 'Добавить файлы в «Склейку»',
+        ...process.env, SKLEYKA_TITLE: 'Добавить файлы в Splyka',
         SKLEYKA_FILTER: 'Видео, звук и картинки|*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v;*.wmv;*.mts;*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg;*.opus;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif;*.tif;*.tiff;*.avif|Все файлы|*.*',
       },
     })

@@ -58,6 +58,8 @@ export interface StorageReport {
   items: StorageItem[]
   trash: number
   exports: number
+  /** Where the finished videos are. */
+  folder: string
 }
 
 export interface Voice {
@@ -301,5 +303,19 @@ export interface TranscribeJob {
   progress: number
   stage: string
   error?: string
+  /** The part to download before trying again. */
+  need?: ModelId
   result?: Transcript
+}
+
+/** A part of the program that is downloaded when it is needed. */
+export type ModelId = 'ffmpeg' | 'captions' | 'languages' | 'cutout' | 'voice' | 'track' | 'enlarge' | 'smooth' | 'speech'
+export interface ModelState {
+  id: ModelId
+  name: string
+  /** Megabytes. */
+  size: number
+  status: 'none' | 'loading' | 'ready' | 'error'
+  progress: number
+  error?: string
 }

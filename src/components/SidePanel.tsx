@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { clipEnd, toSrt } from '../../shared/timeline.ts'
 import type { Media, MediaClip, TextClip, TextStyle, TranscribeJob } from '../../shared/types.ts'
-import { api, mediaUrl } from '../api.ts'
+import { api, askModel, mediaUrl } from '../api.ts'
 import { drawFrame } from '../engine/compositor.ts'
 import { player } from '../engine/player.ts'
 import { loadFonts } from '../fonts.ts'
@@ -77,7 +77,7 @@ function MediaItem({ media: m }: { media: Media }) {
       <small>{m.status === 'processing' ? 'Готовлю файл…' : m.status === 'error' ? m.error : m.kind === 'audio' ? 'Звук' : `${m.width}×${m.height}`}</small>
       <div className="media-actions">
         {ready && <IconButton icon="plus" size={16} label={`Поставить «${m.name}» на таймлайн`} onClick={() => addMedia(m)} />}
-        {m.status !== 'processing' && <IconButton icon="trash" size={15} label={`Убрать «${m.name}» из медиатеки`} onClick={() => confirm(`Убрать «${m.name}» из медиатеки? Копия останется в папке data/trash.`) && removeMedia(m.id)} />}
+        {m.status !== 'processing' && <IconButton icon="trash" size={15} label={`Убрать «${m.name}» из медиатеки`} onClick={() => confirm(`Убрать «${m.name}» из медиатеки? Он останется в корзине Splyka.`) && removeMedia(m.id)} />}
       </div>
     </li>
   )
@@ -149,6 +149,7 @@ function CaptionsPanel({ hidden }: { hidden: boolean }) {
       }
       if (useStore.getState().project?.id !== project.id) return
       if (current.status === 'error') {
+        if (current.need && (await askModel(current.need))) return void start()
         if (current.error !== 'Остановлено') notify(current.error!)
       } else if (!current.result!.words.length) notify('Речь не найдена.')
       else placeCaptions(current.result!.words, perLine, preset.style, Math.min(...clips.map(c => c.start)), Math.max(...clips.map(clipEnd)))

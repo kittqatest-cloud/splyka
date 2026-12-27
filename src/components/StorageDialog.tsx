@@ -49,8 +49,8 @@ export function StorageDialog() {
                   <small>{item.linked ? 'Без копии. ' : ''}{item.projects.length ? `В проектах: ${item.projects.join(', ')}` : 'Не используется'}</small>
                 </span>
                 <span>{item.size ? megabytes(item.size) : '0 МБ'}</span>
-                <IconButton icon="trash" size={16} disabled={item.projects.length > 0} label={item.projects.length ? 'Файл стоит в проекте, удалить нельзя' : `Удалить «${item.name}» из «Склейки»`}
-                  onClick={() => run(`Удалить «${item.name}» из «Склейки»? ${forever}`, () => api.deleteUnused([item.id]))} />
+                <IconButton icon="trash" size={16} disabled={item.projects.length > 0} label={item.projects.length ? 'Файл стоит в проекте, удалить нельзя' : `Удалить «${item.name}» из Splyka`}
+                  onClick={() => run(`Удалить «${item.name}» из Splyka? ${forever}`, () => api.deleteUnused([item.id]))} />
               </li>
             ))}
             {!data.items.length && <li><small>Медиатека пуста.</small></li>}
@@ -59,11 +59,11 @@ export function StorageDialog() {
             <button type="button" disabled={!unused.length} onClick={() => run(`Удалить неиспользуемые файлы: ${unused.length} шт., ${megabytes(unusedSize)}? ${forever}`, () => api.deleteUnused(unused.map(i => i.id)))}>
               Удалить неиспользуемые{unused.length > 0 && `, ${megabytes(unusedSize)}`}
             </button>
-            <button type="button" disabled={!data.trash} onClick={() => run(`Очистить корзину «Склейки», ${megabytes(data.trash)}? Удалённые проекты и файлы пропадут навсегда.`, api.emptyTrash)}>
+            <button type="button" disabled={!data.trash} onClick={() => run(`Очистить корзину Splyka, ${megabytes(data.trash)}? Удалённые проекты и файлы пропадут навсегда.`, api.emptyTrash)}>
               Очистить корзину{data.trash > 0 && `, ${megabytes(data.trash)}`}
             </button>
           </div>
-          <p className="hint">Готовые ролики занимают {data.exports ? megabytes(data.exports) : '0 МБ'} и лежат в data/exports, отсюда они не удаляются.</p>
+          <p className="hint">Готовые ролики занимают {data.exports ? megabytes(data.exports) : '0 МБ'} и лежат в папке {data.folder}. Отсюда они не удаляются.</p>
         </>
       )}
       <footer><button type="button" onClick={() => dialog.current!.close()}>Закрыть</button></footer>

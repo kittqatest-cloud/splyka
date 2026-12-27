@@ -45,7 +45,6 @@ export function VoicePanel() {
     }
   }
 
-  if (voices && !voices.length) return <p className="hint">Голоса не скачаны. Запустите npm run setup в папке программы.</p>
   return (
     <>
       <textarea aria-label="Текст для озвучки" rows={6} maxLength={5000} placeholder="Что сказать за кадром" value={text} onChange={e => setText(e.target.value)} />

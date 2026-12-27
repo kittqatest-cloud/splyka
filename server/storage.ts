@@ -32,7 +32,7 @@ export async function storageReport(): Promise<StorageReport> {
     const source = await stat(join(mediaDir(m.id), m.file)).catch(() => null)
     return { id: m.id, name: m.name, kind: m.kind, size: await weight(mediaDir(m.id)), linked: (source?.nlink ?? 1) > 1, projects: used.get(m.id) ?? [] }
   }))
-  return { free: disk.bavail * disk.bsize, items: items.sort((a, b) => b.size - a.size), trash: await weight(paths.trash), exports: await weight(paths.exports) }
+  return { free: disk.bavail * disk.bsize, items: items.sort((a, b) => b.size - a.size), trash: await weight(paths.trash), exports: await weight(paths.exports), folder: paths.exports }
 }
 
 /** Deletes library files for good. A file that any project uses is kept, whatever the request says. */

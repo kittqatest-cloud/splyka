@@ -5,3 +5,5 @@ data/
 promo/
 .claude/
 brand/logo-options.png
+build/
+release/

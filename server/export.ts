@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { createWriteStream, existsSync } from 'node:fs'
-import { rename, rm, stat } from 'node:fs/promises'
+import { copyFile, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -37,6 +37,15 @@ function freeName(name: string) {
   }
 }
 
+/** The folder for finished videos may be on another drive, where a file cannot be simply renamed. */
+async function moveTo(from: string, to: string) {
+  await rename(from, to).catch(async error => {
+    if (error.code !== 'EXDEV') throw error
+    await copyFile(from, to)
+    await rm(from)
+  })
+}
+
 /** Mixes the sound and joins it with the video that the editor encoded. */
 export async function finishExport(id: string, project: Project, codec: 'avc' | 'hevc') {
   if (!active.has(id)) throw new Error('Unknown export')
@@ -46,8 +55,8 @@ export async function finishExport(id: string, project: Project, codec: 'avc' | 
     await renderAudio(audibleClips(project), projectDuration(project), audio, ['-c:a', 'aac', '-b:a', '256k'])
     await ffmpeg(['-i', video(id), '-i', audio, '-map', '0:v', '-map', '1:a', '-c', 'copy', ...(codec === 'hevc' ? ['-tag:v', 'hvc1'] : []), '-movflags', '+faststart', output])
     const file = freeName(project.name)
-    await rename(output, join(paths.exports, file))
-    return { file, size: (await stat(join(paths.exports, file))).size }
+    await moveTo(output, join(paths.exports, file))
+    return { file, folder: paths.exports, size: (await stat(join(paths.exports, file))).size }
   } finally {
     active.delete(id)
     await Promise.all([video(id), audio, output].map(f => rm(f, { force: true })))

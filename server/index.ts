@@ -7,15 +7,16 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { MAX_FPS } from '../shared/smooth.ts'
 import { projectDuration } from '../shared/timeline.ts'
 import type { Derived, ImportResult, MediaClip, Project, ProjectSummary } from '../shared/types.ts'
-import { cancelDerive, derive, deriveReady, enlarge, enlargeReady, LARGEST, smooth, smoothReady } from './derive.ts'
+import { cancelDerive, derive, enlarge, LARGEST, smooth } from './derive.ts'
 import { appendExport, cancelExport, finishExport, startExport } from './export.ts'
 import { derivedFile, getMedia, importMedia, importPath, listMedia, loadLibrary, mediaDir, removeMedia } from './media.ts'
+import { fetchModel, hasModel, isModel, modelIds, modelState, needModel, stopModel } from './models.ts'
 import { paths } from './paths.ts'
 import { pickFiles } from './pick.ts'
 import { listVoices, speak } from './speech.ts'
 import { deleteUnused, emptyTrash, storageReport } from './storage.ts'
-import { cancelTrack, getTrack, startTrack, trackReady } from './track.ts'
-import { cancelJob, getJob, modelReady, pathTooLong, startTranscribe } from './transcribe.ts'
+import { cancelTrack, getTrack, startTrack } from './track.ts'
+import { cancelJob, FAST, getJob, pathTooLong, startTranscribe } from './transcribe.ts'
 
 const PORT = Number(process.env.PORT ?? 4790)
 const app = express()
@@ -38,7 +39,32 @@ const id = (req: Request) => {
 }
 
 app.get('/api/status', (_req, res) => {
-  res.json({ ffmpeg: existsSync(paths.ffmpeg), model: modelReady() })
+  res.json({ ffmpeg: hasModel('ffmpeg'), home: process.env.SPLYKA_HOME })
+})
+const farewells: (() => void)[] = []
+export const onQuit = (fn: () => void) => void farewells.push(fn)
+app.post('/api/quit', (_req, res) => {
+  res.json({ ok: true })
+  res.on('finish', () => {
+    for (const fn of farewells) fn()
+    process.exit(0)
+  })
+})
+
+// Parts that are downloaded when they are needed
+const modelId = (req: Request) => {
+  const value = String(req.params.model)
+  if (!isModel(value)) throw Object.assign(new Error('Bad model'), { status: 400 })
+  return value
+}
+app.get('/api/models', (_req, res) => void res.json(modelIds.map(modelState)))
+app.post('/api/models/:model', (req, res) => {
+  void fetchModel(modelId(req))
+  res.json(modelState(modelId(req)))
+})
+app.delete('/api/models/:model', (req, res) => {
+  stopModel(modelId(req))
+  res.json({ ok: true })
 })
 
 // Media
@@ -69,7 +95,7 @@ app.post('/api/media/:id/derive/:kind', (req, res) => {
   const media = getMedia(id(req))
   const kind = derivedKind(req)
   if (media?.status !== 'ready') return void res.status(404).json({ error: 'Файл не найден.' })
-  if (!deriveReady(kind)) return void res.status(409).json({ error: 'Модель не скачана. Запустите npm run setup.' })
+  needModel(({ cutout: 'cutout', clean: 'voice', studio: 'voice', motion: 'ffmpeg' } as const)[kind])
   const fits = { cutout: media.kind !== 'audio', motion: media.kind === 'video', clean: media.hasAudio, studio: media.hasAudio }[kind]
   if (!fits) return void res.status(400).json({ error: 'Этому файлу такая обработка не подходит.' })
   derive(media, kind)
@@ -83,7 +109,7 @@ app.delete('/api/media/:id/derive/:kind', (req, res) => {
 app.post('/api/media/:id/enlarge', json, async (req, res) => {
   const media = getMedia(id(req))
   if (media?.status !== 'ready' || media.kind === 'audio') return void res.status(404).json({ error: 'Файл не найден.' })
-  if (!enlargeReady()) return void res.status(409).json({ error: 'Модель не скачана. Запустите npm run setup.' })
+  needModel('enlarge')
   const side = Number(req.body.side) === LARGEST ? LARGEST : LARGEST / 2
   if (Math.max(media.width, media.height) >= side) return void res.status(400).json({ error: 'Файл уже такого размера.' })
   const from = Math.max(0, Number(req.body.from) || 0)
@@ -98,7 +124,7 @@ app.post('/api/media/:id/enlarge', json, async (req, res) => {
 app.post('/api/media/:id/smooth', json, async (req, res) => {
   const media = getMedia(id(req))
   if (media?.status !== 'ready' || media.kind !== 'video') return void res.status(404).json({ error: 'Файл не найден.' })
-  if (!smoothReady()) return void res.status(409).json({ error: 'Модель не скачана. Запустите npm run setup.' })
+  needModel('smooth')
   const { from, to, fps, slow } = req.body
   const isRange = (r: unknown) => Array.isArray(r) && r.length === 2 && r.every(Number.isFinite)
   if (![from, to, fps].every(Number.isFinite) || from < 0 || to > media.duration + 0.05 || !(to - from > 0.05) || !(fps > media.fps && fps <= MAX_FPS) || !Array.isArray(slow) || slow.length > 400 || !slow.every(isRange)) {
@@ -112,7 +138,7 @@ app.post('/api/track', json, (req, res) => {
   const { mediaId, from, to, at, box } = req.body
   const media = getMedia(String(mediaId))
   if (media?.status !== 'ready' || media.kind !== 'video') return void res.status(404).json({ error: 'Файл не найден.' })
-  if (!trackReady()) return void res.status(409).json({ error: 'Модель не скачана. Запустите npm run setup.' })
+  needModel('track')
   if (![from, to, at].every(Number.isFinite) || !Array.isArray(box) || box.length !== 4 || !box.every(Number.isFinite) || box[2] <= 0 || box[3] <= 0)
     return void res.status(400).json({ error: 'Обведите объект ещё раз.' })
   res.json(startTrack(media, from, to, at, box))
@@ -133,6 +159,7 @@ app.post('/api/speak', json, async (req, res) => {
   const text = String(req.body.text ?? '').trim()
   if (!text) return void res.status(400).json({ error: 'Напишите текст для озвучки.' })
   if (text.length > 5000) return void res.status(400).json({ error: 'Слишком длинный текст: за один раз до 5000 знаков.' })
+  needModel('speech')
   res.json(await speak(text, String(req.body.voice), Math.min(2, Math.max(0.5, Number(req.body.speed) || 1))))
 })
 
@@ -194,11 +221,11 @@ app.delete('/api/projects/:id', async (req, res) => {
 
 // Speech recognition
 app.post('/api/transcribe', json, (req, res) => {
-  if (!modelReady()) return void res.status(409).json({ error: 'Модель не скачана. Запустите npm run setup.' })
-  if (pathTooLong()) return void res.status(409).json({ error: 'Папка «Склейки» вложена слишком глубоко. Перенесите её ближе к корню диска, например в C:\\Skleyka.' })
+  if (pathTooLong()) return void res.status(409).json({ error: 'Папка Splyka вложена слишком глубоко. Перенесите её ближе к корню диска, например в C:\\Splyka.' })
   const clips = (req.body.clips as MediaClip[]).filter(c => getMedia(c.mediaId)?.hasAudio)
   if (!clips.length) return void res.status(400).json({ error: 'В выбранных клипах нет звука.' })
   const language = /^([a-z]{2}|auto)$/.test(req.body.language) ? req.body.language : 'auto'
+  needModel(language === 'auto' || FAST.includes(language) ? 'captions' : 'languages')
   res.json(startTranscribe(clips, language))
 })
 app.get('/api/transcribe/:id', (req, res) => {
@@ -231,9 +258,9 @@ app.post('/api/reveal', json, (req, res) => {
 })
 
 app.use(express.static(paths.dist))
-app.use((error: Error & { status?: number }, _req: Request, res: Response, _next: NextFunction) => {
+app.use((error: Error & { status?: number; need?: string }, _req: Request, res: Response, _next: NextFunction) => {
   if (!error.status) console.error(error)
-  if (!res.headersSent) res.status(error.status ?? 500).json({ error: error.status ? error.message : 'Ошибка сервера. Подробности в окне сервера.' })
+  if (!res.headersSent) res.status(error.status ?? 500).json({ error: error.status ? error.message : 'Ошибка сервера. Подробности в журнале Splyka.', need: error.need })
 })
 
 loadLibrary()

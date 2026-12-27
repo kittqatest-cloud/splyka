@@ -4,10 +4,8 @@ import { createRequire } from 'node:module'
 import type { Word } from '../shared/types.ts'
 import { paths } from './paths.ts'
 import { fitToVoice, hasSound, joinParts, pieces, RATE } from './speech-pieces.ts'
-import { fastModel, fastReady, MODEL } from './transcribe.ts'
+import { FAST, fastModel, fastReady, MODEL, modelReady } from './transcribe.ts'
 
-/** Languages of the fast model. The others go to Whisper. */
-const FAST = ['bg', 'hr', 'cs', 'da', 'nl', 'en', 'et', 'fi', 'fr', 'de', 'el', 'hu', 'it', 'lv', 'lt', 'mt', 'pl', 'pt', 'ro', 'sk', 'sl', 'es', 'sv', 'ru', 'uk']
 const send = (message: object) => process.stdout.write(JSON.stringify(message) + '\n')
 
 const [file, requested] = process.argv.slice(2)
@@ -79,6 +77,10 @@ if (parts.length) {
     if (requested !== 'auto' || parts.slice(0, 3).some(part => fast(audio.slice(...part)).sure)) recognise = samples => fast(samples).words
   }
   if (!recognise) {
+    if (!modelReady()) {
+      send({ need: 'languages' })
+      process.exit(0)
+    }
     const whisper = await loadWhisper()
     if (requested === 'auto') language = await whisper.detect(audio.slice(...parts[0]))
     recognise = whisper.recognise(language)

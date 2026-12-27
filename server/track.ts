@@ -1,13 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Media, TrackJob, Tracking } from '../shared/types.ts'
 import { runWorker } from './derive.ts'
 import { mediaDir } from './media.ts'
-import { paths } from './paths.ts'
 
-export const trackReady = () => existsSync(paths.tracking)
 
 const jobs = new Map<string, { job: TrackJob; child?: ChildProcess; cancelled: boolean }>()
 export const getTrack = (id: string) => jobs.get(id)?.job
@@ -33,7 +30,7 @@ export function startTrack(media: Media, from: number, to: number, at: number, b
     Object.assign(job, { status: 'done', progress: 1 })
   }).catch(error => {
     if (!entry.cancelled) console.error('tracking failed', error.message)
-    Object.assign(job, { status: 'error', error: entry.cancelled ? 'Остановлено' : 'Не удалось проследить за объектом. Подробности в окне сервера.' })
+    Object.assign(job, { status: 'error', error: entry.cancelled ? 'Остановлено' : 'Не удалось проследить за объектом. Подробности в журнале Splyka.' })
   })
   return job
 }
