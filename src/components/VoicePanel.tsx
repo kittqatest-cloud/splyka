@@ -4,6 +4,7 @@ import { api } from '../api.ts'
 import { player } from '../engine/player.ts'
 import { notify, report, speak, useStore } from '../store.ts'
 import { Select, Slider } from './fields.tsx'
+import { Recorder } from './Recorder.tsx'
 
 // Kept outside the component, so that the text survives a switch to another tab.
 let draft = ''
@@ -52,6 +53,7 @@ export function VoicePanel() {
       <Slider label="Темп" unit="x" min={0.6} max={1.6} step={0.05} value={speed} onChange={setSpeed} />
       <button type="button" className="wide" disabled={busy || !text.trim() || !voice} onClick={start}>{busy ? 'Озвучиваю…' : 'Озвучить'}</button>
       <p className="hint">Язык определяется сам: русский, украинский или английский. Запись встанет на звуковую дорожку там, где стоит курсор.</p>
+      <Recorder />
     </>
   )
 }

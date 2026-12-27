@@ -3,7 +3,11 @@
 **Page and one-minute video:** [Українська](https://kittqatest-cloud.github.io/splyka/), [English](https://kittqatest-cloud.github.io/splyka/en.html), [Русский](https://kittqatest-cloud.github.io/splyka/ru.html)
 
 A local video editor: timeline, titles, automatic captions, export up to 4K with no watermark.
-Keyframes, speed curves, masks, colour and transitions.
+Editing by text: delete a word in the transcript and it is cut out of the video, one button removes pauses and filler words.
+A copy for another frame shape that keeps the person inside, a video from a pile of photos on the beat of the music.
+Keyframes, speed curves, crop, masks, colour, LUTs, green screen, effects, stickers and transitions.
+Any object cut out of a video by a click.
+Music that gives way to a voice, even loudness, voice and music split, recording from the microphone.
 Background removal, voice cleaning and voiceover in Russian, Ukrainian and English.
 Steady camera, following an object (blur, centring, attached titles) and enlarging to Full HD or 4K.
 Smooth slow motion: the missing frames of a slowed clip are drawn, also along a speed curve.
@@ -20,7 +24,7 @@ From the source, with Node.js 24 or newer: double-click `start.cmd`, or
     npm install
     npm run build
     npm start        # http://localhost:4790
-    npm run setup    # optional: downloads all the models at once, about 2.5 GB
+    npm run setup    # optional: downloads all the models at once, about 2.8 GB
 
 ## From a phone
 
@@ -46,6 +50,13 @@ The connection is plain http inside the home network, so do not turn it on in a 
 - `server/track-worker.ts` follows an object, `shared/place.ts` puts clips where the object is
 - `shared/smooth.ts` works out which frames a slowed clip needs, `server/between-worker.ts` draws them into a new library file
 - `server/upscale-worker.ts` enlarges a clip into a new library file
+- `shared/speech.ts` editing by text: words on the timeline, pauses, fillers and cutting time out of a project; `server/notes.ts` keeps the words and beats of a file
+- `shared/duck.ts` music under a voice, for the preview and the export alike; `server/audio.ts` also brings the video to -14 LUFS
+- `shared/beats.ts` finds the beat of a song, `shared/photos.ts` puts photos on it
+- `server/focus-worker.ts` finds the person for a frame of another shape
+- `server/object-model.ts` SAM 2.1 step by step, `server/object-worker.ts` cuts the object out, `server/masks.ts` moves masks between the looked-at frames
+- `server/stems-worker.ts` splits the voice from the music
+- `server/hdr.ts` turns HDR video into ordinary colours on import
 - `server/stretch.ts` sound on a speed curve, pitch kept
 - `src/engine/exporter.ts` encodes frames with WebCodecs and streams them to the server
 
@@ -62,16 +73,19 @@ Key times count from the start of the clip, and points of a speed curve are mome
 outside the clip, so a cut or a trim never changes the motion. A transition belongs to the second clip and lies half
 before and half after the cut. It takes extra frames from the files; where there are none, the edge frame stays.
 
-## Models for following, enlarging, slow motion and captions
+## Models for following, cutting out, enlarging, slow motion, captions and sound
 
 - `tools/speech`: Parakeet TDT 0.6b v3 by NVIDIA, CC BY 4.0, ONNX copy from the sherpa-onnx authors
 - `tools/track.onnx`: ViTTrack from the OpenCV model zoo, Apache 2.0
 - `tools/between.onnx`: RIFE by hzwer, MIT, ONNX copy from walterlow
+- `tools/object`: SAM 2.1 Hiera Tiny by Meta, Apache 2.0, ONNX copy from the Jackson Laboratory (jax-image-tools); `server/object-constants.json` has the constants of the original that the copy leaves out
+- `tools/stems`: HTDemucs by Meta, MIT, ONNX copy from Ghilda
 - `tools/upscale.onnx`: Real-ESRGAN general x4v3 by Xintao Wang, BSD 3-Clause, ONNX copy from EasyImageSharp
 
 ## Shortcuts
 
 Space play, S split, Delete remove, Shift+Delete remove and close the gap, Ctrl+Z / Ctrl+Shift+Z undo and redo,
+Ctrl+C / X / V copy, cut and paste (also between projects), Ctrl+Shift+V paste the look of a clip, M marker,
 Ctrl+D duplicate, arrows one frame, Shift+arrows one second, Ctrl+wheel timeline zoom,
 F full screen, ? the whole list, right click on a clip for its menu.
 

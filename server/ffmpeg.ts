@@ -29,6 +29,7 @@ export interface ProbeStream {
   avg_frame_rate?: string
   duration?: string
   sample_aspect_ratio?: string
+  color_transfer?: string
   disposition?: { attached_pic?: number }
   side_data_list?: { rotation?: number }[]
 }

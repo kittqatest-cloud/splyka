@@ -11,12 +11,16 @@ import { addMedia, addText, importFiles, notify, openStorage, pickFiles, placeCa
 import { clock, Segmented, Select } from './fields.tsx'
 import { Icon, IconButton } from './Icon.tsx'
 import { MEDIA_DRAG } from './Timeline.tsx'
+import { LANGUAGES } from './languages.ts'
+import { PhotoDialog } from './PhotoDialog.tsx'
+import { StickersPanel } from './StickersPanel.tsx'
 import { VoicePanel } from './VoicePanel.tsx'
+import { WordsPanel } from './WordsPanel.tsx'
 
 /** Without the general word for pictures an iPhone gives its photos as JPEG, not HEIC. */
 const PHONE_FILES = 'video/*,audio/*,image/jpeg,image/png,image/webp'
 
-const TABS: [Panel, string, string][] = [['media', 'Медиа', 'Медиатека'], ['text', 'Текст', 'Текст'], ['captions', 'Субтитры', 'Автоматические субтитры'], ['voice', 'Голос', 'Озвучка текста']]
+const TABS: [Panel, string, string][] = [['media', 'Медиа', 'Медиатека'], ['text', 'Текст', 'Текст'], ['captions', 'Субтитры', 'Автоматические субтитры'], ['words', 'По тексту', 'Монтаж по тексту'], ['voice', 'Голос', 'Озвучка и запись голоса'], ['stickers', 'Стикеры', 'Стикеры']]
 
 export function SidePanel() {
   const panel = useStore(s => s.panel)
@@ -34,6 +38,8 @@ export function SidePanel() {
         {panel === 'media' && <MediaPanel />}
         {panel === 'text' && <TextPanel />}
         {panel === 'voice' && <VoicePanel />}
+        {panel === 'words' && <WordsPanel />}
+        {panel === 'stickers' && <StickersPanel />}
         <CaptionsPanel hidden={panel !== 'captions'} />
       </div>
     </aside>
@@ -48,6 +54,7 @@ function MediaPanel() {
   const uploads = useStore(s => s.uploads)
   const input = useRef<HTMLInputElement>(null)
   const [picking, setPicking] = useState(false)
+  const [photos, setPhotos] = useState(false)
   const pick = async () => {
     setPicking(true)
     // Without the Windows dialog the ordinary browser one is used; it always makes a copy.
@@ -62,6 +69,8 @@ function MediaPanel() {
         e.target.value = ''
       }} />
       {!media.length && !uploads.length && <p className="hint">{onPhone ? 'Видео, музыка и фото с телефона. Они копируются на компьютер: не закрывайте страницу, пока идёт передача.' : 'Видео, музыка и картинки. Кнопка добавляет файлы с этого диска без копирования. Если перетащить файл в окно, будет сделана копия. Медиатека общая для всех проектов.'}</p>}
+      {(media.length > 0 || onPhone) && <button type="button" className="wide" onClick={() => setPhotos(true)}><Icon name="image" size={16} />Ролик из фото</button>}
+      {photos && <PhotoDialog onClose={() => setPhotos(false)} />}
       <ul className="media-list">
         {uploads.map(u => <li key={u.id} className="busy"><div className="thumb"><progress value={u.progress} aria-label="Передача файла" /></div><b>{u.name}</b><small>{u.progress < 1 ? `Копирую… ${Math.floor(u.progress * 100)}%` : 'Готовлю файл…'}</small></li>)}
         {media.toReversed().map(m => <MediaItem key={m.id} media={m} />)}
@@ -131,8 +140,6 @@ function TextPanel() {
     </>
   )
 }
-
-const LANGUAGES: [string, string][] = [['auto', 'Определить'], ['ru', 'Русский'], ['uk', 'Украинский'], ['en', 'Английский'], ['pl', 'Польский'], ['de', 'Немецкий'], ['es', 'Испанский'], ['fr', 'Французский']]
 
 function CaptionsPanel({ hidden }: { hidden: boolean }) {
   const project = useStore(s => s.project)!

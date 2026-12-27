@@ -1,7 +1,9 @@
 // Plays the project on a canvas. Every clip near the playhead gets its own media element.
 import { clamp, handles, isShown, projectDuration, soundLevel, sourceTime, speedAt } from '../../shared/timeline.ts'
 import type { Clip, Media, MediaClip, Project } from '../../shared/types.ts'
+import { loadLuts } from '../luts.ts'
 import { pictureUrl, soundUrl } from '../parts.ts'
+import { duckAt, prepareDuck } from '../sound.ts'
 import { drawFrame, type Source } from './compositor.ts'
 import { loadMotion } from './steady.ts'
 
@@ -24,6 +26,8 @@ interface Slot {
 export class Player {
   time = 0
   playing = false
+  /** While a voice is being recorded the project plays without sound, otherwise the microphone would hear it. */
+  silent = false
   /** Grows when a file has loaded, so the page knows to look at the sizes again. */
   loads = 0
   private project: Project | null = null
@@ -71,6 +75,8 @@ export class Player {
     if (!project) return
     const clips = project.tracks.flatMap(t => t.clips.filter((c): c is MediaClip => c.type === 'media'))
     void loadMotion(clips, media).then(fresh => fresh && this.loaded())
+    void loadLuts(clips).then(fresh => fresh && this.loaded())
+    prepareDuck(project, media)
     const end = projectDuration(project)
     if (this.time > end) this.time = end
     if (!this.playing) this.sync()
@@ -234,7 +240,7 @@ export class Player {
         ]
         for (const { key, slot, loud } of parts) {
           keep.add(key)
-          slot.gain.gain.value = active && loud && !track.muted && !frozen ? soundLevel(track, clip, t) : 0
+          slot.gain.gain.value = active && loud && !track.muted && !frozen && !this.silent ? soundLevel(track, clip, t) * duckAt(this.project!, clip, t) : 0
           const rate = clamp(speedAt(clip, source), 0.0625, 16)
           // On a curve the rate changes all the time. Small steps are skipped, each change costs the browser some work.
           if (Math.abs(slot.el.playbackRate / rate - 1) > (clip.curve ? 0.02 : 1e-6)) slot.el.playbackRate = rate

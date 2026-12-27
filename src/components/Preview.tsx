@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Pointe
 import { clamp, frameSize, sourceTime, transformAt } from '../../shared/timeline.ts'
 import type { Clip, MediaClip, Project, TextClip } from '../../shared/types.ts'
 import { applyFix } from '../../shared/motion.ts'
-import { growth, hostOf, mediaBox, objectAt, objectOnFrame, offsetUnits, placeAt, toPicture, type Box } from '../../shared/place.ts'
+import { growth, hostOf, mediaBox, objectAt, objectOnFrame, offsetUnits, placeAt, seenBox, toPicture, type Box } from '../../shared/place.ts'
 import { textBox, visibleClips, type Ctx } from '../engine/compositor.ts'
 import { player } from '../engine/player.ts'
 import { fixFor } from '../engine/steady.ts'
 import { loadFonts } from '../fonts.ts'
-import { setTransform, trackObject, useStore } from '../store.ts'
+import { cutObject, setClicks, setTransform, trackObject, useStore } from '../store.ts'
 import { timecode } from './fields.tsx'
 import { Icon, IconButton } from './Icon.tsx'
 
@@ -18,11 +18,17 @@ const moment = (clip: Clip) => clamp(player.time, clip.start, clip.start + clip.
 /** Values set by the user, before the tracked object moves the clip. */
 const valuesOf = (clip: Clip) => transformAt(clip, moment(clip) - clip.start)
 
+/** Place of the whole picture of a clip. A crop leaves only a part of it, see outlineOf. */
 function boxOf(project: Project, clip: Clip, W: number, H: number): Box | null {
   const at = placeAt(project, clip, moment(clip), tools)
   if (clip.type === 'text') return textBox(measure, clip, at, W, H)
   const source = player.sourceFor(clip)
   return source && mediaBox(clip, at, W, H, source.width, source.height)
+}
+
+function outlineOf(project: Project, clip: Clip, W: number, H: number) {
+  const box = boxOf(project, clip, W, H)
+  return box && clip.type === 'media' ? seenBox(clip, box) : box
 }
 
 /** Outline of the tracked object on the frame. */
@@ -102,15 +108,19 @@ export function Preview() {
 
   const visible = visibleClips(project, time)
   const selected = visible.find(c => c.id === selection[0])
-  const box = selected && !playing ? boxOf(project, selected, view.width, view.height) : null
+  const box = selected && !playing ? outlineOf(project, selected, view.width, view.height) : null
   const picking = useStore(s => s.picking)
   const target = picking && selected?.id === picking && selected.type === 'media' ? selected : null
+  const cutting = useStore(s => s.cutting)
+  const cut = cutting && selected?.id === cutting.clipId && selected.type === 'media' ? selected : null
+  const [taking, setTaking] = useState(false)
   const [frame, setFrame] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
-  const object = selected?.type === 'media' && !playing && !target ? objectBox(project, selected, view.width, view.height) : null
+  const object = selected?.type === 'media' && !playing && !target && !cut ? objectBox(project, selected, view.width, view.height) : null
   // Another clip or playback ends the choice.
   useEffect(() => {
     if (picking && (playing || selection[0] !== picking)) useStore.setState({ picking: null })
-  }, [picking, playing, selection])
+    if (cutting && (playing || selection[0] !== cutting.clipId)) useStore.setState({ cutting: null })
+  }, [picking, cutting, playing, selection])
 
   const drag = (e: PointerEvent, move: (dx: number, dy: number, e: globalThis.PointerEvent) => void, end?: () => void) => {
     e.preventDefault()
@@ -153,14 +163,27 @@ export function Preview() {
     })
   }
 
+  /** A click adds a place to the object or takes one away. */
+  const onClick = (e: PointerEvent, clip: MediaClip) => {
+    const rect = canvas.current!.getBoundingClientRect()
+    const picture = boxOf(project, clip, view.width, view.height)
+    if (!picture) return
+    const [x, y] = toPicture(project, clip, moment(clip), (e.clientX - rect.left) / view.width - 0.5, (e.clientY - rect.top) / view.height - 0.5, picture.width / picture.height, tools)
+    if (Math.abs(x) > 0.5 || Math.abs(y) > 0.5) return
+    void setClicks([...cutting!.clicks, { x: x + 0.5, y: y + 0.5, add: !(taking || e.altKey || e.button === 2) }])
+  }
+
   const onStage = (e: PointerEvent) => {
+    if (cut) return onClick(e, cut)
     if (target) return onPick(e, target)
     if (playing) return player.pause()
     const rect = canvas.current!.getBoundingClientRect()
     const x = e.clientX - rect.left
     const y = e.clientY - rect.top
+    const locked = new Set(project.tracks.filter(t => t.locked).flatMap(t => t.clips.map(c => c.id)))
     const inside = visible.filter(c => {
-      const b = boxOf(project, c, view.width, view.height)
+      if (locked.has(c.id)) return false
+      const b = outlineOf(project, c, view.width, view.height)
       return b && hit(b, x, y)
     })
     const chosen = inside.find(c => c.id === selected?.id) ?? inside.at(-1)
@@ -206,7 +229,7 @@ export function Preview() {
   const empty = project.tracks.every(t => !t.clips.length)
   return (
     <section className="preview" aria-label="Просмотр">
-      <div className="stage" data-picking={!!target || undefined} ref={stage} onPointerDown={onStage}>
+      <div className="stage" data-picking={!!target || !!cut || undefined} ref={stage} onPointerDown={onStage} onContextMenu={e => cut && e.preventDefault()}>
         <div className="frame" style={view}>
           <canvas ref={canvas} width={width} height={height} />
           {empty && (
@@ -221,7 +244,21 @@ export function Preview() {
           {frame && <i className="pick" style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }} />}
           {target && !frame && <p className="pick-hint">Обведите объект рамкой. Esc отменит.</p>}
           {object && <i className="object" style={{ width: object.width, height: object.height, transform: `translate(${object.cx - object.width / 2}px, ${object.cy - object.height / 2}px) rotate(${object.rotation}deg)` }} />}
-          {box && !target && (
+          {cut && <Found clip={cut} box={boxOf(project, cut, view.width, view.height)} mask={cutting!.mask} clicks={cutting!.clicks} width={view.width} height={view.height} />}
+          {cut && (
+            <div className="cut-bar" onPointerDown={e => e.stopPropagation()}>
+              {cutting!.clicks.length === 0 ? <span>Щёлкните по предмету</span> : (
+                <>
+                  <button type="button" aria-pressed={!taking} onClick={() => setTaking(false)}>Добавить</button>
+                  <button type="button" aria-pressed={taking} onClick={() => setTaking(true)}>Убрать</button>
+                  <button type="button" onClick={() => void setClicks(cutting!.clicks.slice(0, -1))}>Назад</button>
+                  <button type="button" className="primary" disabled={cutting!.busy || !cutting!.mask} onClick={() => void cutObject()}>{cutting!.busy ? 'Ищу…' : 'Вырезать'}</button>
+                </>
+              )}
+              <button type="button" onClick={() => useStore.setState({ cutting: null })}>Отмена</button>
+            </div>
+          )}
+          {box && !target && !cut && (
             <div className="selection" style={{ width: box.width, height: box.height, transform: `translate(${box.cx - box.width / 2}px, ${box.cy - box.height / 2}px) rotate(${box.rotation}deg)` }}>
               {['nw', 'ne', 'sw', 'se'].map(corner => <span key={corner} className={`handle ${corner}`} onPointerDown={onScale} />)}
               <span className="handle rotate" onPointerDown={onRotate} />
@@ -253,4 +290,47 @@ function Total() {
   const project = useStore(s => s.project)!
   const end = Math.max(0, ...project.tracks.flatMap(t => t.clips.map(c => c.start + c.duration)))
   return <>{timecode(end, project.fps)}</>
+}
+
+/** What the network has taken for the object, painted over the picture, and the places of the clicks. */
+function Found({ clip, box, mask, clicks, width, height }: { clip: MediaClip; box: Box | null; mask: string | null; clicks: { x: number; y: number; add: boolean }[]; width: number; height: number }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const canvas = ref.current!
+    const ctx = canvas.getContext('2d')!
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    if (!box) return
+    const k = devicePixelRatio
+    ctx.scale(k, k)
+    ctx.translate(box.cx, box.cy)
+    ctx.rotate((box.rotation * Math.PI) / 180)
+    if (clip.flipX) ctx.scale(-1, 1)
+    const fix = fixFor(clip, sourceTime(clip, moment(clip)))
+    if (fix) {
+      ctx.translate(fix.x * box.width, fix.y * box.width)
+      ctx.rotate(fix.angle)
+      ctx.scale(fix.scale, fix.scale)
+    }
+    if (mask) {
+      const bytes = Uint8Array.from(atob(mask), c => c.charCodeAt(0))
+      const small = document.createElement('canvas')
+      small.width = small.height = 256
+      const picture = new ImageData(256, 256)
+      for (let i = 0; i < bytes.length; i++) picture.data.set([245, 184, 61, Math.min(150, Math.max(0, (bytes[i] - 118) * 8))], i * 4)
+      small.getContext('2d')!.putImageData(picture, 0, 0)
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(small, -box.width / 2, -box.height / 2, box.width, box.height)
+    }
+    for (const c of clicks) {
+      ctx.beginPath()
+      ctx.arc((c.x - 0.5) * box.width, (c.y - 0.5) * box.height, 6, 0, Math.PI * 2)
+      ctx.fillStyle = c.add ? '#35c46a' : '#ff4b4b'
+      ctx.fill()
+      ctx.lineWidth = 2
+      ctx.strokeStyle = '#ffffff'
+      ctx.stroke()
+    }
+  })
+  return <canvas ref={ref} className="found" width={width * devicePixelRatio} height={height * devicePixelRatio} />
 }

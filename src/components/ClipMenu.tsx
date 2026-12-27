@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { player } from '../engine/player.ts'
-import { duplicateSelected, removeSelected, splitAtPlayhead, useStore } from '../store.ts'
+import { copySelected, cutSelected, detachSound, duplicateSelected, paste, pasteLook, removeSelected, splitAtPlayhead, useStore } from '../store.ts'
 import { Icon, type IconName } from './Icon.tsx'
 
 /** Opens on a right click on a clip. */
@@ -8,6 +8,10 @@ export function ClipMenu({ x, y, onClose }: { x: number; y: number; onClose: () 
   const menu = useRef<HTMLDivElement>(null)
   const selection = useStore(s => s.selection)
   const under = useStore(s => s.project?.tracks.some(t => t.clips.some(c => selection.includes(c.id) && player.time > c.start + 0.01 && player.time < c.start + c.duration - 0.01)))
+  const video = useStore(s => {
+    const clip = selection.length === 1 && s.project?.tracks.flatMap(t => t.clips).find(c => c.id === selection[0])
+    return clip && clip.type === 'media' && clip.kind === 'video' && s.media.find(m => m.id === clip.mediaId)?.hasAudio ? clip : null
+  })
   useLayoutEffect(() => {
     // Stays inside the window.
     const el = menu.current!
@@ -28,7 +32,12 @@ export function ClipMenu({ x, y, onClose }: { x: number; y: number; onClose: () 
   }, [onClose])
   const items: [IconName, string, string, () => void, boolean?][] = [
     ['split', 'Разрезать под курсором', 'S', splitAtPlayhead, !under],
+    ['copy', 'Копировать', 'Ctrl+C', copySelected],
+    ['split', 'Вырезать', 'Ctrl+X', cutSelected],
+    ['paste', 'Вставить под курсор', 'Ctrl+V', paste],
+    ['look', 'Вставить настройки', 'Ctrl+Shift+V', pasteLook],
     ['copy', 'Дублировать', 'Ctrl+D', duplicateSelected],
+    ...(video ? [['detach', 'Отделить звук', '', () => detachSound(video)] as [IconName, string, string, () => void]] : []),
     ['trash', 'Удалить', 'Delete', () => removeSelected(false)],
     ['ripple', 'Удалить и сдвинуть', 'Shift+Delete', () => removeSelected(true)],
   ]
@@ -46,7 +55,7 @@ export function ClipMenu({ x, y, onClose }: { x: number; y: number; onClose: () 
         <button type="button" role="menuitem" key={name} disabled={off} onClick={() => {
           run()
           onClose()
-        }}><Icon name={icon} size={16} /><span>{name}</span><kbd>{key}</kbd></button>
+        }}><Icon name={icon} size={16} /><span>{name}</span>{key && <kbd>{key}</kbd>}</button>
       ))}
     </div>
   )

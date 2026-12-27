@@ -11,6 +11,7 @@ import { paths } from './paths.ts'
 const HF = 'https://huggingface.co'
 const WHISPER = `${HF}/onnx-community/whisper-small_timestamped/resolve/main`
 const PARAKEET = `${HF}/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main`
+const SAM = `${HF}/jax-image-tools/sam21-tiny-video-onnx/resolve/main`
 const SUPERTONIC = `${HF}/Supertone/supertonic-3/resolve/main`
 // GitHub copy of the gyan.dev build, by the same author. The checksum is the one published on gyan.dev.
 const FFMPEG = 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip'
@@ -65,6 +66,13 @@ const MODELS: Record<ModelId, Model> = {
   track: { name: 'Слежение за объектом', size: 1, files: [[`${HF}/opencv/object_tracking_vittrack/resolve/main/object_tracking_vittrack_2023sep.onnx`, 'track.onnx', '2990f0b7cd44d92afa48cd97db6de7be113fc1d9594fddb74e2725c10478e91d']] },
   enlarge: { name: 'Улучшение качества', size: 5, files: [[`${HF}/EasyImageSharp/EasyImageSharp-models/resolve/main/realesrgan_general_x4v3.onnx`, 'upscale.onnx', 'aaa2b465d2258bdcc30d51076bc358da00d1595d2fa05697979e782f97de325a']] },
   smooth: { name: 'Плавное замедление', size: 22, files: [[`${HF}/walterlow/RIFE_fp32_timestep/resolve/main/RIFE_fp32_timestep.onnx`, 'between.onnx', '4da60c1f20d42dba4f21503140940aa48a488585ead977532bf22e95a0319327']] },
+  object: { name: 'Вырезание предмета по клику', size: 165, files: [
+    [`${SAM}/vision_encoder.onnx`, 'object/vision_encoder.onnx', '98311f41182f40c57cac2522180fff34b53931ce981412ddd8643ec27fb830e3'],
+    [`${SAM}/mask_decoder.onnx`, 'object/mask_decoder.onnx', '6e75023b52586314ab1dcf5a49fb9731a983ffe2b7b2a419bd42cd2b2e77effa'],
+    [`${SAM}/memory_attention.onnx`, 'object/memory_attention.onnx', 'afd5045a8fe48628d4da49a82b77351a43f7554f1f101a5052ab74aae69e3737'],
+    [`${SAM}/memory_encoder.onnx`, 'object/memory_encoder.onnx', '3a97e8ba25180b39e938ab52a0c4d085007b25f3e919f5672d4ecbcdd2ab9ee3'],
+  ] },
+  stems: { name: 'Голос отдельно от музыки', size: 174, files: [[`${HF}/Ghilda/htdemucs-onnx/resolve/main/htdemucs.onnx`, 'stems/htdemucs.onnx', 'e528a932a7d091e15938369135569884b62c2193fb11044c3d4a0d4c7b9221af']] },
   speech: { name: 'Голоса для озвучки', size: 401, files: [
     [`${SUPERTONIC}/onnx/duration_predictor.onnx`, 'supertonic/duration_predictor.onnx', 'c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db'],
     [`${SUPERTONIC}/onnx/text_encoder.onnx`, 'supertonic/text_encoder.onnx', 'c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff'],

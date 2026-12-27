@@ -5,6 +5,7 @@ import { frameSize, isShown, projectDuration, sourceTime } from '../../shared/ti
 import type { Media, MediaClip, Project, TextClip } from '../../shared/types.ts'
 import { api } from '../api.ts'
 import { loadFonts } from '../fonts.ts'
+import { loadLuts } from '../luts.ts'
 import { hasCutout, pictureUrl } from '../parts.ts'
 import { drawFrame, visibleClips, type Source } from './compositor.ts'
 import { loadMotion } from './steady.ts'
@@ -50,7 +51,7 @@ class ClipReader {
     const first = await track.getFirstTimestamp()
     // The small shift keeps rounding from picking the previous frame.
     const at = times.map(t => Math.max(first, sourceTime(clip, t) + 0.002))
-    return new ClipReader(input, new CanvasSink(track, { poolSize: 2, alpha: hasCutout(clip, media) }).canvasesAtTimestamps(at))
+    return new ClipReader(input, new CanvasSink(track, { poolSize: 2, alpha: hasCutout(clip, media) || !!media?.alpha }).canvasesAtTimestamps(at))
   }
 
   async next(): Promise<Source | null> {
@@ -73,7 +74,8 @@ export async function exportProject(project: Project, media: Media[], o: ExportO
   const trackOf = new Map(tracks.flatMap(t => t.clips.map(c => [c.id, t] as const)))
   await loadFonts(clips.filter((c): c is TextClip => c.type === 'text').map(c => c.style))
 
-  await loadMotion(clips.filter((c): c is MediaClip => c.type === 'media'), media)
+  const pictures = clips.filter((c): c is MediaClip => c.type === 'media')
+  await Promise.all([loadMotion(pictures, media), loadLuts(pictures)])
 
   const mediaOf = (clip: MediaClip) => media.find(m => m.id === clip.mediaId)
   // A decoded photo takes tens of megabytes, so only the ones on the screen are kept.

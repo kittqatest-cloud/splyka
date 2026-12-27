@@ -1,8 +1,8 @@
 // Draws one frame of the project. The preview and the export both use it, so they give the same picture.
-import { mediaBox, objectAt, placeAt, type Box, type Helpers } from '../../shared/place.ts'
+import { cropped, mediaBox, objectAt, placeAt, type Box, type Helpers } from '../../shared/place.ts'
 import { clamp, clipEnd, fadeLevel, isActive, isShown, sourceTime, transitionAt } from '../../shared/timeline.ts'
 import type { Clip, MediaClip, Project, TextClip, Transform } from '../../shared/types.ts'
-import { applyEffects, isGraded } from './effects.ts'
+import { applyEffects, hasLook } from './effects.ts'
 import { fixFor } from './steady.ts'
 import { drawTransition } from './transitions.ts'
 
@@ -37,6 +37,7 @@ export function drawFrame(ctx: Ctx, W: number, H: number, project: Project, t: n
     return taken.get(clip.id)!
   }
   const scene: Scene = { project, W, H, t, source, tools: { fix: fixFor, shown: clip => source(clip)?.time } }
+  if (project.backdrop === 'blur') drawBackdrop(ctx, scene)
   for (const track of pictureTracks(project)) {
     const change = transitionAt(track, t)
     if (change)
@@ -54,6 +55,48 @@ interface Scene {
   t: number
   source: SourceFor
   tools: Helpers
+}
+
+const soft = [0, 1].map(() => Object.assign(document.createElement('canvas'), { width: 512, height: 512 }))
+/** Fills the empty part of the frame with the lowest picture, enlarged and blurred. */
+function drawBackdrop(ctx: Ctx, { project, W, H, t, source }: Scene) {
+  for (const track of pictureTracks(project)) {
+    const change = transitionAt(track, t)
+    const clips = change ? [change.from, change.to] : track.clips.filter(c => isActive(c, t))
+    // A sticker or a small picture in a corner is no background.
+    const shown = clips.filter((c): c is MediaClip => c.type === 'media' && !c.cutout && !c.key && c.transform.scale > 0.6)
+    if (!shown.length) continue
+    // Doubling a tiny picture several times makes a soft blur in every browser, and it costs almost nothing.
+    const long = 24
+    const [w, h] = W > H ? [long, Math.max(4, Math.round((long * H) / W))] : [Math.max(4, Math.round((long * W) / H)), long]
+    shown.forEach((clip, i) => {
+      const picture = source(clip)
+      if (!picture?.width) return
+      const k = Math.max(w / picture.width, h / picture.height)
+      const [cw, ch] = [w / k, h / k]
+      let [from, to] = [soft[0], soft[1]]
+      const draw = (canvas: HTMLCanvasElement) => {
+        const c = canvas.getContext('2d')!
+        c.imageSmoothingEnabled = true
+        c.imageSmoothingQuality = 'high'
+        return c
+      }
+      draw(from).drawImage(picture.image, (picture.width - cw) / 2, (picture.height - ch) / 2, cw, ch, 0, 0, w, h)
+      let k2 = 1
+      for (; k2 < 16; k2 *= 2) {
+        draw(to).drawImage(from, 0, 0, w * k2, h * k2, 0, 0, w * k2 * 2, h * k2 * 2)
+        ;[from, to] = [to, from]
+      }
+      ctx.globalAlpha = change && i === 1 ? change.progress : 1
+      // The outermost points have mixed with what lay around the small picture.
+      ctx.drawImage(from, k2 / 2, k2 / 2, (w - 1) * k2, (h - 1) * k2, 0, 0, W, H)
+    })
+    ctx.globalAlpha = 0.35
+    ctx.fillStyle = '#000000'
+    ctx.fillRect(0, 0, W, H)
+    ctx.globalAlpha = 1
+    return
+  }
 }
 
 const plate = document.createElement('canvas')
@@ -127,8 +170,15 @@ function drawClip(ctx: Ctx, clip: Clip, { project, W, H, t, source: sourceFor, t
       ctx.translate(box.cx, box.cy)
       ctx.rotate((box.rotation * Math.PI) / 180)
       if (clip.flipX) ctx.scale(-1, 1)
-      if (clip.mask || isGraded(clip.color)) {
-        const done = applyEffects(source, box.width, box.height, clip)
+      if (clip.crop) {
+        const { left, top } = clip.crop
+        const part = cropped(clip)
+        ctx.beginPath()
+        ctx.rect((left - 0.5) * box.width, (top - 0.5) * box.height, part.width * box.width, part.height * box.height)
+        ctx.clip()
+      }
+      if (hasLook(clip)) {
+        const done = applyEffects(source, box.width, box.height, clip, t - clip.start)
         ctx.drawImage(done.canvas, 0, 0, done.width, done.height, -box.width / 2, -box.height / 2, box.width, box.height)
       } else ctx.drawImage(source.image, -box.width / 2, -box.height / 2, box.width, box.height)
     }

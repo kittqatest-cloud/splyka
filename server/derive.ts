@@ -6,12 +6,15 @@ import type { Derived, Media } from '../shared/types.ts'
 import { ffmpeg } from './ffmpeg.ts'
 import { derivedFile, getMedia, makeMedia, mediaDir, saveMedia } from './media.ts'
 import { findMotion } from './motion.ts'
+import { copyMotion, copyWords } from './notes.ts'
 
 const FAILED: Record<Derived, string> = {
   cutout: 'Не удалось убрать фон. Подробности в журнале Splyka.',
   clean: 'Не удалось очистить звук. Подробности в журнале Splyka.',
   studio: 'Не удалось обработать голос. Подробности в журнале Splyka.',
   motion: 'Не удалось определить движение камеры. Подробности в журнале Splyka.',
+  vocals: 'Не удалось отделить голос. Подробности в журнале Splyka.',
+  music: 'Не удалось отделить музыку. Подробности в журнале Splyka.',
 }
 
 let queue = Promise.resolve()
@@ -35,20 +38,26 @@ export function runWorker(script: string, args: string[], onMessage: (m: { progr
   })
 }
 
+/** The voice and the music are made by one job. */
+const partner = (kind: Derived): Derived[] => (kind === 'vocals' || kind === 'music' ? ['vocals', 'music'] : [kind])
+const keyOf = (id: string, kind: Derived) => `${id}:${partner(kind)[0]}`
+
 export function derive(media: Media, kind: Derived) {
   const old = media.derived?.[kind]
   if (old?.status === 'processing' || old?.status === 'ready') return
   const state = { status: 'processing' as const, progress: 0 }
-  media.derived = { ...media.derived, [kind]: state }
-  const key = `${media.id}:${kind}`
+  const kinds = partner(kind)
+  const all = <T>(value: T) => Object.fromEntries(kinds.map(k => [k, value]))
+  media.derived = { ...media.derived, ...all(state) }
+  const key = keyOf(media.id, kind)
   const job: { child?: ChildProcess; cancelled: boolean } = { cancelled: false }
   running.set(key, job)
 
   const run = async () => {
     if (job.cancelled) throw new Error('cancelled')
     const dir = mediaDir(media.id)
-    const target = join(dir, derivedFile(media, kind))
-    const part = join(dir, `part-${derivedFile(media, kind)}`)
+    const partOf = (k: Derived) => join(dir, `part-${derivedFile(media, k)}`)
+    const part = partOf(kind)
     try {
       if (kind === 'studio') {
         // Studio sound builds on the cleaned voice: low rumble out, clarity up, even loudness.
@@ -62,27 +71,29 @@ export function derive(media: Media, kind: Derived) {
           // A short recording comes out of loudnorm in one piece, too large for FLAC.
           'asetnsamples=n=4096:p=0', '-c:a', 'flac', '-sample_fmt', 's16', part])
       } else if (kind === 'clean') await denoise(media, part, state, job)
-      else if (kind === 'motion') await findMotion(media, join(dir, media.file), part, v => (state.progress = v))
+      else if (kinds.length > 1) {
+        await runWorker('stems-worker.ts', [join(dir, media.file), partOf('vocals'), partOf('music'), String(media.duration)],
+          m => (state.progress = m.progress ?? state.progress), c => (job.child = c))
+      } else if (kind === 'motion') await findMotion(media, join(dir, media.file), part, v => (state.progress = v))
       else {
         await runWorker('matting-worker.ts', [join(dir, media.file), part, media.kind, String(media.width), String(media.height), String(media.fps), String(media.duration)],
           m => (state.progress = m.progress ?? state.progress), c => (job.child = c))
       }
       if (job.cancelled) throw new Error('cancelled')
-      await rename(part, target)
+      for (const k of kinds) await rename(partOf(k), join(dir, derivedFile(media, k)))
     } finally {
-      await rm(part, { force: true, maxRetries: 10, retryDelay: 200 })
+      for (const k of kinds) await rm(partOf(k), { force: true, maxRetries: 10, retryDelay: 200 })
     }
   }
 
   queue = queue.then(run).then(() => {
-    media.derived = { ...media.derived, [kind]: { status: 'ready', progress: 1 } }
+    media.derived = { ...media.derived, ...all({ status: 'ready', progress: 1 }) }
   }, error => {
     if (job.cancelled) {
-      const { [kind]: _dropped, ...rest } = media.derived ?? {}
-      media.derived = rest
+      media.derived = Object.fromEntries(Object.entries(media.derived ?? {}).filter(([k]) => !kinds.includes(k as Derived)))
     } else {
       console.error(kind, 'failed', error.message)
-      media.derived = { ...media.derived, [kind]: { status: 'error', progress: 0, error: FAILED[kind] } }
+      media.derived = { ...media.derived, ...all({ status: 'error', progress: 0, error: FAILED[kind] }) }
     }
   }).then(async () => {
     running.delete(key)
@@ -97,7 +108,7 @@ async function denoise(media: Media, output: string, state: { progress: number }
 
 export function cancelDerive(id: string, kind?: Derived) {
   for (const [key, job] of running) {
-    if (kind ? key !== `${id}:${kind}` : !key.startsWith(`${id}:`)) continue
+    if (kind ? key !== keyOf(id, kind) : !key.startsWith(`${id}:`)) continue
     job.cancelled = true
     job.child?.kill()
   }
@@ -107,8 +118,10 @@ export function cancelDerive(id: string, kind?: Derived) {
 export const LARGEST = 3840
 
 /** Makes a changed copy of a file. The copy is a library file of its own. */
-function copyOf(name: string, file: string, about: Parameters<typeof makeMedia>[2], script: string, args: (target: string) => string[]) {
-  return makeMedia(name, file, about, (target, copy) => {
+function copyOf(source: Media, from: number, name: string, file: string, about: Parameters<typeof makeMedia>[2], script: string, args: (target: string) => string[]) {
+  return makeMedia(name, file, about, async (target, copy) => {
+    await copyWords(source, copy, from)
+    if (about.alpha) await copyMotion(source, copy, from)
     const job: { child?: ChildProcess; cancelled: boolean } = { cancelled: false }
     const key = `${copy.id}:copy`
     running.set(key, job)
@@ -126,7 +139,7 @@ function copyOf(name: string, file: string, about: Parameters<typeof makeMedia>[
 export function smooth(media: Media, plan: { from: number; to: number; fps: number; slow: [number, number][] }) {
   const { from, to, fps, slow } = plan
   const about = { kind: media.kind, width: media.width, height: media.height, duration: to - from, hasAudio: media.hasAudio }
-  return copyOf(media.name.replace(/(\.[^.]*)?$/, ', плавно.mp4'), 'source.mp4', about, 'between-worker.ts',
+  return copyOf(media, from, media.name.replace(/(\.[^.]*)?$/, ', плавно.mp4'), 'source.mp4', about, 'between-worker.ts',
     target => [join(mediaDir(media.id), media.file), target, String(media.width), String(media.height), String(media.fps), String(fps), String(from), String(to - from), JSON.stringify(slow)])
 }
 
@@ -139,6 +152,14 @@ export function enlarge(media: Media, from: number, to: number, side: number, fp
   const label = side > 2000 ? '4K' : 'Full HD'
   const name = media.name.replace(/(\.[^.]*)?$/, `, ${label}.${still ? 'png' : 'mp4'}`)
   const about = { kind: media.kind, width: w, height: h, duration: still ? 5 : to - from, hasAudio: media.hasAudio }
-  return copyOf(name, still ? 'source.png' : 'source.mp4', about, 'upscale-worker.ts',
+  return copyOf(media, from, name, still ? 'source.png' : 'source.mp4', about, 'upscale-worker.ts',
     target => [join(mediaDir(media.id), media.file), target, media.kind, String(media.width), String(media.height), String(w), String(h), String(Math.min(fps, media.fps || 30)), String(from), String(to - from)])
+}
+
+/** A copy of a stretch of a file with one object only, on an empty background. */
+export function cutObject(media: Media, from: number, to: number, at: number, clicks: object[]) {
+  const still = media.kind === 'image'
+  const about = { kind: media.kind, width: media.width, height: media.height, duration: still ? 5 : to - from, hasAudio: media.hasAudio && !still, alpha: true }
+  return copyOf(media, from, media.name.replace(/(\.[^.]*)?$/, `, вырезано.${still ? 'png' : 'webm'}`), still ? 'source.png' : 'source.webm', about, 'object-worker.ts',
+    target => [join(mediaDir(media.id), media.file), target, media.kind, String(media.width), String(media.height), String(media.fps), String(from), String(to - from), String(at), JSON.stringify(clicks), about.hasAudio ? '1' : '0'])
 }

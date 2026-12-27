@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Grade, MediaClip } from '../../shared/types.ts'
 import { applyEffects } from '../engine/effects.ts'
 import { player } from '../engine/player.ts'
@@ -14,10 +14,15 @@ export function ColorSettings({ clip }: { clip: MediaClip }) {
   const grade = clip.color ?? plainGrade()
   const list = useRef<HTMLDivElement>(null)
   const loads = useSyncExternalStore(player.subscribe, player.getLoads)
+  const [tries, again] = useState(0)
   useEffect(() => {
     // Every look is shown on the current frame of this very clip.
     const source = player.sourceFor(clip)
-    if (!source) return
+    // The video is on its way to another moment. Then the pictures are drawn a little later.
+    if (!source) {
+      const timer = setTimeout(() => again(n => n + 1), 250)
+      return () => clearTimeout(timer)
+    }
     small.width = WIDTH * 2
     small.height = HEIGHT * 2
     const k = Math.max(small.width / source.width, small.height / source.height)
@@ -29,7 +34,7 @@ export function ColorSettings({ clip }: { clip: MediaClip }) {
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       ctx.drawImage(done.canvas, 0, 0, done.width, done.height, 0, 0, canvas.width, canvas.height)
     })
-  }, [clip.id, clip.cutout, loads])
+  }, [clip.id, clip.cutout, loads, tries])
 
   const same = (g: Grade) => (Object.keys(g) as (keyof Grade)[]).every(k => Math.abs(g[k] - grade[k]) < 1e-6)
   const row = (label: string, key: keyof Grade, min = -100) =>

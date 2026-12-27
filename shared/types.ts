@@ -2,8 +2,9 @@
 
 export type Aspect = '16:9' | '9:16' | '1:1' | '4:5'
 
-/** Versions of a file made by the editor: picture without background, voice without noise, voice with studio sound, camera path. */
-export type Derived = 'cutout' | 'clean' | 'studio' | 'motion'
+/** Versions of a file made by the editor: picture without background, voice without noise, voice with studio sound, camera path, song without music and music without the voice. */
+export type Derived = 'cutout' | 'clean' | 'studio' | 'motion' | 'vocals' | 'music'
+export type SoundVersion = Exclude<Derived, 'cutout' | 'motion'>
 export interface DerivedState {
   status: 'processing' | 'ready' | 'error'
   progress: number
@@ -31,6 +32,10 @@ export interface Media {
   derived?: Partial<Record<Derived, DerivedState>>
   /** The imported file shares its bytes with the original on disk, so it takes no extra space. */
   linked?: boolean
+  /** The picture has see-through parts. */
+  alpha?: boolean
+  /** What is said in the file has been written down (see Transcript). */
+  spoken?: boolean
   /** Quick check sum that finds a second import of the same file. */
   fingerprint?: string
 }
@@ -106,6 +111,8 @@ export interface Tracking {
   aspect: number
   /** Seconds in which the object was not found. */
   lost: number
+  /** Moments of the source file where the shot changes. The path is not smoothed across them. */
+  shots?: number[]
 }
 
 export interface TrackJob {
@@ -179,6 +186,34 @@ export interface Grade {
   vignette: number
 }
 
+/** Parts of the picture that are cut off, as shares of its width and height. */
+export interface Crop {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/** Colour that becomes see-through. `range` is how far from it a colour may be, `soft` the width of the edge. */
+export interface ChromaKey {
+  color: string
+  range: number
+  soft: number
+}
+
+/** Colour table from a .cube file. */
+export interface Lut {
+  id: string
+  name: string
+  strength: number
+}
+
+export type EffectKind = 'grain' | 'split' | 'glitch' | 'vhs' | 'pixels' | 'blur' | 'shake'
+export interface Effect {
+  kind: EffectKind
+  amount: number
+}
+
 export type TransitionType = 'dissolve' | 'black' | 'white' | 'slide' | 'wipe' | 'circle' | 'zoom' | 'blur'
 export type Direction = 'left' | 'right' | 'up' | 'down'
 export interface Transition {
@@ -198,7 +233,13 @@ export interface MediaClip extends ClipBase {
   fit: 'contain' | 'cover'
   flipX: boolean
   cutout?: boolean
-  voice?: 'clean' | 'studio'
+  voice?: SoundVersion
+  /** Loudness while somebody speaks on the other clips, 0..1. */
+  duck?: number
+  crop?: Crop
+  key?: ChromaKey
+  lut?: Lut
+  effect?: Effect
   /** Replaces the constant speed. */
   curve?: SpeedPoint[]
   mask?: Mask
@@ -211,8 +252,8 @@ export interface MediaClip extends ClipBase {
   cover?: Cover
   /** Keeps the tracked object where the clip has its centre. */
   centred?: boolean
-  /** Better copy of the file that is being made: enlarged or with more frames. It takes the place of the file when it is ready. */
-  larger?: { mediaId: string; from: number; how?: 'smooth' }
+  /** Better copy of the file that is being made: enlarged, with more frames, or with one object only. It takes the place of the file when it is ready. */
+  larger?: { mediaId: string; from: number; how?: 'smooth' | 'object' }
 }
 
 export interface Word {
@@ -266,6 +307,8 @@ export interface Track {
   name: string
   muted: boolean
   hidden: boolean
+  /** Nothing on the track can be changed by accident. */
+  locked?: boolean
   /** Style and position changes apply to every clip of a captions track. */
   captions?: boolean
   clips: Clip[]
@@ -277,6 +320,12 @@ export interface Project {
   aspect: Aspect
   fps: number
   background: string
+  /** The empty part of the frame shows the picture itself, blurred. */
+  backdrop?: 'blur'
+  /** Moments marked by the user or found in the music. */
+  markers?: number[]
+  /** The finished video gets the loudness that social networks expect. */
+  loud?: boolean
   /** The first track is drawn on top. */
   tracks: Track[]
   createdAt: number
@@ -309,7 +358,7 @@ export interface TranscribeJob {
 }
 
 /** A part of the program that is downloaded when it is needed. */
-export type ModelId = 'ffmpeg' | 'captions' | 'languages' | 'cutout' | 'voice' | 'track' | 'enlarge' | 'smooth' | 'speech'
+export type ModelId = 'ffmpeg' | 'captions' | 'languages' | 'cutout' | 'voice' | 'track' | 'enlarge' | 'smooth' | 'speech' | 'object' | 'stems'
 export interface ModelState {
   id: ModelId
   name: string
@@ -346,4 +395,10 @@ export interface RenderJob {
   stage: string
   error?: string
   result?: { file: string; size: number; width: number; height: number; folder: string }
+}
+
+export interface Beats {
+  bpm: number
+  /** Seconds of the file. */
+  beats: number[]
 }

@@ -6,6 +6,7 @@ import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { Derived, ImportResult, Media } from '../shared/types.ts'
 import { ffmpeg, ffprobe, type ProbeStream } from './ffmpeg.ts'
+import { hdrKind, hdrTable } from './hdr.ts'
 import { paths } from './paths.ts'
 
 export const PEAKS_PER_SECOND = 50
@@ -105,7 +106,7 @@ export const importPath = (path: string) => add(basename(path), async target => 
 })
 
 /** Adds a file that the editor makes itself. It is in the library at once and fills up in the background. */
-export async function makeMedia(name: string, file: string, about: Pick<Media, 'kind' | 'width' | 'height' | 'duration' | 'hasAudio'>, make: (target: string, media: Media) => Promise<void>) {
+export async function makeMedia(name: string, file: string, about: Pick<Media, 'kind' | 'width' | 'height' | 'duration' | 'hasAudio' | 'alpha'>, make: (target: string, media: Media) => Promise<void>) {
   const id = randomUUID().slice(0, 8)
   const media: Media = { id, name, file, status: 'processing', progress: 0, fps: 0, ...about }
   await mkdir(mediaDir(id), { recursive: true })
@@ -122,7 +123,7 @@ export async function makeMedia(name: string, file: string, about: Pick<Media, '
     console.error('making a file failed', id, error.message)
     Object.assign(media, { status: 'error', error: 'Не удалось сделать файл. Подробности в журнале Splyka.' })
     await saveMedia(media)
-  }).finally(() => rm(part, { force: true, maxRetries: 10, retryDelay: 300 })).catch(error => console.error(error))
+  }).finally(() => Promise.all([part, `${part}-frames`].map(p => rm(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })))).catch(error => console.error(error))
   return media
 }
 
@@ -144,7 +145,7 @@ const ratio = (s = '0/1') => {
 function playable(format: string, video: ProbeStream | undefined, audio: ProbeStream | undefined) {
   if (video) {
     const container = /mp4|mov|webm|matroska/.test(format)
-    const codec = ['h264', 'vp8', 'vp9', 'av1'].includes(video.codec_name) && ['yuv420p', 'yuvj420p'].includes(video.pix_fmt ?? '')
+    const codec = !hdrKind(video.color_transfer) && ['h264', 'vp8', 'vp9', 'av1'].includes(video.codec_name) && ['yuv420p', 'yuvj420p'].includes(video.pix_fmt ?? '')
     const square = !video.sample_aspect_ratio || ['1:1', '0:1'].includes(video.sample_aspect_ratio)
     return container && codec && square && (!audio || ['aac', 'mp3', 'opus', 'vorbis', 'flac'].includes(audio.codec_name))
   }
@@ -176,14 +177,19 @@ async function process(media: Media) {
     media.kind = video ? 'video' : 'audio'
     media.duration = Number(info.format.duration ?? video?.duration ?? audio?.duration ?? 0)
     media.fps = ratio(video?.avg_frame_rate)
-    if (!playable(info.format.format_name, video, audio)) {
+    // A recording from a microphone has no length written in it.
+    if (!playable(info.format.format_name, video, audio) || !(media.duration > 0)) {
       const output = video ? 'work.mp4' : 'work.m4a'
+      const hdr = hdrKind(video?.color_transfer)
+      if (hdr) await writeFile(join(dir, 'hdr.cube'), hdrTable(hdr))
+      const colour = hdr ? ',scale=in_color_matrix=bt2020:in_range=tv,format=gbrp10le,lut3d=hdr.cube:interp=tetrahedral,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv' : ''
       const v = ['-map', '0:V:0', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p', '-g', '60',
-        '-vf', 'scale=trunc(iw*sar/2)*2:trunc(ih/2)*2,setsar=1']
+        '-vf', `scale=trunc(iw*sar/2)*2:trunc(ih/2)*2,setsar=1${colour}`]
       await ffmpeg(['-i', media.file, ...(video ? v : ['-vn']), '-map', '0:a:0?', '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', output], {
         cwd: dir,
         onTime: t => (media.progress = Math.min(0.95, t / (media.duration || 1))),
       })
+      await rm(join(dir, 'hdr.cube'), { force: true })
       // The converted file replaces our own copy of the source.
       await rm(source, { force: true })
       media.file = output

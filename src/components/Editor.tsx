@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { projectDuration } from '../../shared/timeline.ts'
 import { player } from '../engine/player.ts'
-import { duplicateSelected, duration, importFiles, redo, removeSelected, setProject, splitAtPlayhead, undo, useStore } from '../store.ts'
+import { copySelected, cutSelected, duplicateSelected, duration, importFiles, paste, pasteLook, redo, removeSelected, setProject, splitAtPlayhead, toggleMarker, undo, useStore } from '../store.ts'
 import { ExportDialog } from './ExportDialog.tsx'
 import { Logo } from './Home.tsx'
 import { Icon, IconButton } from './Icon.tsx'
@@ -23,11 +23,13 @@ function onKey(e: KeyboardEvent, help: () => void) {
   const ctrl = e.ctrlKey || e.metaKey
   const actions: Record<string, (() => void) | undefined> = ctrl
     ? { KeyZ: e.shiftKey ? redo : undo, KeyY: redo, KeyD: duplicateSelected, KeyB: splitAtPlayhead,
-        KeyA: () => useStore.setState(s => ({ selection: s.project!.tracks.flatMap(t => t.clips.map(c => c.id)) })) }
-    : { Space: player.toggle, KeyS: splitAtPlayhead, KeyF: toggleFull, Delete: () => removeSelected(e.shiftKey), Backspace: () => removeSelected(e.shiftKey),
+        // Selected text on the page is copied by the browser.
+        KeyC: getSelection()?.toString() ? undefined : copySelected, KeyX: cutSelected, KeyV: e.shiftKey ? pasteLook : paste,
+        KeyA: () => useStore.setState(s => ({ selection: s.project!.tracks.flatMap(t => (t.locked ? [] : t.clips.map(c => c.id))) })) }
+    : { Space: player.toggle, KeyS: splitAtPlayhead, KeyF: toggleFull, KeyM: toggleMarker, Delete: () => removeSelected(e.shiftKey), Backspace: () => removeSelected(e.shiftKey),
         ArrowLeft: () => step(e.shiftKey ? -fps : -1), ArrowRight: () => step(e.shiftKey ? fps : 1), Home: () => player.seek(0), End: () => player.seek(duration()),
         // The first press ends the choice of an object, the next one the selection.
-        Escape: () => useStore.setState(s => (s.picking ? { picking: null } : { selection: [] })) }
+        Escape: () => useStore.setState(s => (s.cutting ? { cutting: null } : s.picking ? { picking: null } : { selection: [] })) }
   const action = actions[e.code]
   if (!action || (el.matches('input[type=range]') && e.code.startsWith('Arrow'))) return
   e.preventDefault()

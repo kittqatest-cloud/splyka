@@ -340,6 +340,53 @@ label.row { cursor: pointer; }
   .mark::after { inset: -12px; }
 }
 
+/* Text editing, stickers, photos, recording */
+.trim-box { display: grid; gap: 8px; padding: 0 0 12px; border-bottom: 1px solid var(--line); }
+.trim-box .sub, .trim-box .sub-head { margin-top: 0; }
+.trim-box small, .sub-head small { color: var(--soft); }
+.chips [aria-pressed=true] small { color: inherit; }
+.transcript { font-size: 15px; line-height: 1.75; padding: 4px 2px; border-radius: 8px; cursor: text; user-select: none; outline-offset: 4px; }
+.transcript [data-i] { padding: 2px 1px; border-radius: 4px; }
+.transcript [data-i]:hover { background: var(--raised); }
+.transcript [data-now] { color: var(--tape); }
+.transcript [data-on] { background: var(--tape); color: var(--tape-ink); }
+.pause { padding: 0 6px; margin-right: 4px; font-size: 11px; line-height: 17px; border-radius: 9px; color: var(--soft); font-variant-numeric: tabular-nums; vertical-align: 1px; }
+.pause[data-noisy] { color: #9fd0ff; }
+.pause:hover:not(:disabled) { background: var(--danger); color: #2a0a03; }
+.words-bar { position: sticky; bottom: 0; display: flex; gap: 6px; padding: 8px; margin: 0 -4px; border-radius: 10px; background: #2a2c30; box-shadow: 0 6px 20px #000a; }
+.words-bar .primary { flex: 1; }
+.stickers { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 8px; }
+.stickers button { padding: 7px; border-radius: 10px; }
+.stickers img { width: 100%; aspect-ratio: 1; }
+.recorder { display: grid; gap: 10px; }
+.recording { background: #c43d2b; color: #fff; }
+.recording:hover:not(:disabled) { background: #d84a36; }
+.recording i { width: 9px; height: 9px; border-radius: 2px; background: #fff; }
+.level { height: 5px; border-radius: 3px; background: var(--raised); overflow: hidden; }
+.level i { display: block; height: 100%; width: 0; background: #62b585; }
+.photos { width: min(720px, calc(100vw - 32px)); }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; max-height: 34vh; overflow: auto; padding: 3px; }
+.photo-grid button { position: relative; padding: 0; height: 84px; overflow: hidden; border-radius: 9px; white-space: normal; }
+.photo-grid img { width: 100%; height: 100%; object-fit: cover; opacity: .5; transition: opacity .12s; }
+.photo-grid [aria-pressed=true] { box-shadow: 0 0 0 2px var(--tape); }
+.photo-grid [aria-pressed=true] img { opacity: 1; }
+.photo-grid span { position: absolute; left: 5px; top: 5px; min-width: 20px; padding: 1px 5px; border-radius: 10px; background: var(--tape); color: var(--tape-ink); font-size: 12px; font-weight: 700; }
+.photo-grid .photo-add { padding: 8px; }
+.photos .hint .quiet { padding: 0 4px; }
+.found { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cut-bar { position: absolute; left: 50%; bottom: 12px; translate: -50% 0; display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 11px; background: #17181af0; box-shadow: 0 6px 24px #000a; cursor: default; white-space: nowrap; }
+.cut-bar span { padding: 0 10px; }
+.cut-bar button { padding: 7px 11px; background: none; }
+.cut-bar [aria-pressed=true] { background: #4a4e53; }
+.cut-bar .primary { background: var(--tape); }
+.marker { position: absolute; top: 2px; width: 12px; height: 15px; margin-left: -1px; padding: 0; border-radius: 0; background: #7fc8ff; clip-path: polygon(0 0, 100% 25%, 18% 50%, 18% 100%, 0 100%); z-index: 3; }
+.marker:hover:not(:disabled) { background: #b7e0ff; }
+.lane[data-locked] { background: repeating-linear-gradient(-45deg, transparent 0 7px, #ffffff08 7px 14px); }
+.lane[data-locked] .clip { pointer-events: none; }
+.work { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: #000b; }
+.work > div { display: grid; gap: 14px; justify-items: start; width: min(380px, calc(100vw - 40px)); padding: 22px; border-radius: 16px; background: var(--panel); }
+.work b { font-size: 17px; }
+
 /* A phone: the picture, the timeline and the row of panels under a thumb. A panel opens over the timeline. */
 @media (max-width: 760px) {
   body { overflow: hidden; overscroll-behavior: none; }
@@ -394,13 +441,18 @@ label.row { cursor: pointer; }
   .timeline { grid-column: auto; }
   .resizer, .toolbar input, .toolbar .quiet, .divider { display: none; }
   .toolbar { padding: 4px 6px; align-items: center; }
-  .toolbar .icon-button { padding: 9px; }
+  .toolbar .icon-button { padding: 8px 7px; }
   .settings-button { display: inline-flex; padding: 8px 12px; }
   .tracks { grid-template-columns: 46px minmax(0, 1fr); }
   .head { padding: 0; justify-content: center; }
   .head > span, .head .icon-button, .ruler-corner { visibility: hidden; width: 0; padding: 0; flex: 0; overflow: hidden; }
   .head > svg { margin: 0; }
   .menu { display: none; }
+  .rail button { font-size: 10px; }
+  .cut-bar { bottom: 6px; } .cut-bar button { padding: 9px; } .cut-bar span { display: none; }
+  .marker { width: 16px; height: 18px; }
+  .transcript { font-size: 17px; }
+  .photo-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
   .export footer { flex-wrap: wrap; }
   .export footer button, .export footer .button { flex: 1; padding: 13px; }
   .export .segmented { flex-wrap: wrap; }

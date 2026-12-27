@@ -1,5 +1,13 @@
 import type { SmoothPlan } from '../shared/smooth.ts'
-import type { ModelId, ModelState, PhoneAccess, RenderJob, RenderOptions, Derived, ImportResult, Media, MediaClip, Project, ProjectSummary, StorageReport, TrackJob, TranscribeJob, Voice } from '../shared/types.ts'
+import type { Beats, ModelId, Transcript, ModelState, PhoneAccess, RenderJob, RenderOptions, Derived, ImportResult, Media, MediaClip, Project, ProjectSummary, StorageReport, TrackJob, TranscribeJob, Voice } from '../shared/types.ts'
+
+/** A click on an object: shares of the picture from its top left corner. */
+export interface Click {
+  x: number
+  y: number
+  /** False takes a place away from the object. */
+  add: boolean
+}
 
 /** The question about a download that is on the screen now. One at a time: the others wait for the same answer. */
 let asked: { id: ModelId; finish: (ready: boolean) => void; answer: Promise<boolean> } | null = null
@@ -64,6 +72,14 @@ export const api = {
   track: (mediaId: string, from: number, to: number, at: number, box: number[]) => call<TrackJob>('POST', '/api/track', { mediaId, from, to, at, box }),
   trackJob: (id: string) => call<TrackJob>('GET', `/api/track/${id}`),
   cancelTrack: (id: string) => call('DELETE', `/api/track/${id}`),
+  focus: (mediaId: string, from: number, to: number, frame: number) => call<TrackJob>('POST', '/api/focus', { mediaId, from, to, frame }),
+  lookAtObject: (mediaId: string, at: number, clicks: Click[]) => call<{ mask: string }>('POST', '/api/object/look', { mediaId, at, clicks }),
+  cutObject: (mediaId: string, from: number, to: number, at: number, clicks: Click[]) => call<Media>('POST', '/api/object/cut', { mediaId, from, to, at, clicks }),
+  words: (id: string) => call<Transcript>('GET', `/api/media/${id}/words`),
+  beats: (id: string) => call<Beats>('GET', `/api/media/${id}/beats`),
+  luts: () => call<{ id: string; name: string }[]>('GET', '/api/luts'),
+  addLut: (file: File) => call<{ id: string; name: string }>('POST', '/api/luts', new Blob([file], { type: 'text/plain' }), { 'content-type': 'text/plain', 'x-filename': encodeURIComponent(file.name) }),
+  removeLut: (id: string) => call('DELETE', `/api/luts/${id}`),
   voices: () => call<Voice[]>('GET', '/api/voices'),
   speak: (text: string, voice: string, speed: number) => call<ImportResult>('POST', '/api/speak', { text, voice, speed }),
   storage: () => call<StorageReport>('GET', '/api/storage'),
@@ -76,7 +92,8 @@ export const api = {
   saveProject: (p: Project, base = 0) => call('PUT', `/api/projects/${p.id}?base=${base}`, p),
   projectVersion: (id: string) => call<{ updatedAt: number }>('GET', `/api/projects/${id}/version`),
   removeProject: (id: string) => call('DELETE', `/api/projects/${id}`),
-  transcribe: (clips: MediaClip[], language: string) => call<TranscribeJob>('POST', '/api/transcribe', { clips, language }),
+  /** With `keep` the words are saved with that file. */
+  transcribe: (clips: MediaClip[], language: string, keep?: string) => call<TranscribeJob>('POST', '/api/transcribe', { clips, language, keep }),
   transcribeJob: (id: string) => call<TranscribeJob>('GET', `/api/transcribe/${id}`),
   cancelTranscribe: (id: string) => call('DELETE', `/api/transcribe/${id}`),
   startExport: () => call<{ id: string }>('POST', '/api/export'),

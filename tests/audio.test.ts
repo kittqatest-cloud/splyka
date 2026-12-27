@@ -25,7 +25,7 @@ function tone(seconds: number, level: number) {
 const { paths } = await import('../server/paths.ts')
 mkdirSync(paths.temp, { recursive: true })
 const { importMedia, listMedia } = await import('../server/media.ts')
-const { audibleClips, renderAudio } = await import('../server/audio.ts')
+const { audibleClips, loudness, mixProject, renderAudio } = await import('../server/audio.ts')
 const { sourceTime, timeBetween } = await import('../shared/timeline.ts')
 const file = join(root, 'tone.wav')
 writeFileSync(file, tone(10, 0.4))
@@ -99,4 +99,38 @@ test('a transition crossfades two sounds with even power', async () => {
   near(strength(pcm, 2.3, 440), 0.4, 0.01, 'before')
   near(strength(pcm, 2.75, 440), 0.4 * Math.cos((0.25 * Math.PI) / 2), 0.01, 'first half')
   near(strength(pcm, 3.7, 440), 0.4, 0.01, 'after')
+})
+
+const whole = (video: MediaClip[], audio: MediaClip[], extra: Partial<Project> = {}) => ({
+  tracks: [video, audio].map((clips, i): Track => ({ id: String(i), kind: 'audio', name: '', muted: false, hidden: false, clips })), ...extra,
+}) as Project
+async function mix(project: Project, total: number) {
+  const output = join(root, 'mix.f32')
+  await mixProject(project, total, output, ['-ac', '1', '-ar', String(RATE), '-f', 'f32le'])
+  const raw = readFileSync(output)
+  return new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength))
+}
+
+test('music gives way to a voice and comes back', async () => {
+  // The "voice" is turned down so far that only the music is measured; its loudness in the file still counts as speech.
+  const pcm = await mix(whole([clip(3, 2, { volume: 0.0001 })], [clip(0, 9, { duck: 0.25 })]), 9)
+  near(strength(pcm, 1.5, 440), 0.4, 0.01, 'before the voice')
+  near(strength(pcm, 4.5, 440), 0.1, 0.01, 'under the voice')
+  near(strength(pcm, 7.5, 440), 0.4, 0.01, 'after the voice')
+})
+
+test('a finished video gets even loudness', async () => {
+  const quiet = whole([], [clip(0, 8, { volume: 0.1 })])
+  const file = join(root, 'loud.wav')
+  await mixProject(quiet, 8, file, ['-c:a', 'pcm_s16le'])
+  assert.ok((await loudness(file)) < -25)
+  await mixProject({ ...quiet, loud: true }, 8, file, ['-c:a', 'pcm_s16le'])
+  near(await loudness(file), -14, 0.5, 'loudness')
+})
+
+test('a cut does not click, a plain division in two is not heard', async () => {
+  const jump = await render(4, clip(0, 2), clip(2, 2, { id: 'b', offset: 3.0011 }))
+  assert.ok(Math.abs(jump[2 * RATE]) < 0.01 && Math.abs(jump[2 * RATE - 1]) < 0.01)
+  const plain = await render(4, clip(0, 2.5005), clip(2.5005, 1.4995, { id: 'b', offset: 2.5005 }))
+  near(strength(plain, 2.5005, 440, 0.01), 0.4, 0.02, 'level over the division')
 })

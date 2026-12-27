@@ -13,6 +13,7 @@ export function App() {
   const loaded = useStore(s => s.project?.id)
   const notice = useStore(s => s.notice)
   const storageOpen = useStore(s => s.storageOpen)
+  const work = useStore(s => s.work)
   const request = useSyncExternalStore(modelRequest.subscribe, modelRequest.get)
   const goHome = useCallback(() => void leaveProject(), [])
 
@@ -39,6 +40,15 @@ export function App() {
       {id ? loaded === id && <Editor onHome={goHome} /> : <Home />}
       {storageOpen && <StorageDialog />}
       {request && <ModelDialog key={request.id} request={request} />}
+      {work && (
+        <div className="work" role="status">
+          <div>
+            <b>{work.text}</b>
+            <progress value={work.progress || undefined} />
+            <button type="button" onClick={work.stop}>Остановить</button>
+          </div>
+        </div>
+      )}
       {notice && (
         <div className="notice" role="status">
           <span>{notice.text}</span>

@@ -20,22 +20,50 @@ export interface Helpers {
   shown?: (clip: MediaClip) => number | undefined
 }
 
-export function mediaBox(clip: Pick<MediaClip, 'fit'>, at: Transform, W: number, H: number, width: number, height: number): Box {
-  const fit = clip.fit === 'cover' ? Math.max(W / width, H / height) : Math.min(W / width, H / height)
-  const k = fit * at.scale
-  return { cx: W / 2 + at.x * W, cy: H / 2 + at.y * H, width: width * k, height: height * k, rotation: at.rotation }
+type Shaped = Pick<MediaClip, 'fit' | 'crop' | 'flipX'>
+
+/** Centre and size of what the crop leaves, as shares of the picture. The centre of the picture is 0. */
+export function cropped({ crop, flipX }: Pick<Shaped, 'crop' | 'flipX'>) {
+  if (!crop) return { x: 0, y: 0, width: 1, height: 1 }
+  return { x: ((crop.left - crop.right) / 2) * (flipX ? -1 : 1), y: (crop.top - crop.bottom) / 2, width: 1 - crop.left - crop.right, height: 1 - crop.top - crop.bottom }
+}
+
+const turn = (x: number, y: number, degrees: number): [number, number] => {
+  const a = (degrees * Math.PI) / 180
+  return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]
+}
+
+/** Place of the whole picture. With a crop it is larger than what is seen: the seen part stands where the clip is. */
+export function mediaBox(clip: Shaped, at: Transform, W: number, H: number, width: number, height: number): Box {
+  const part = cropped(clip)
+  const [w, h] = [width * part.width, height * part.height]
+  const k = (clip.fit === 'cover' ? Math.max(W / w, H / h) : Math.min(W / w, H / h)) * at.scale
+  const [dx, dy] = turn(part.x * width * k, part.y * height * k, at.rotation)
+  return { cx: W / 2 + at.x * W - dx, cy: H / 2 + at.y * H - dy, width: width * k, height: height * k, rotation: at.rotation }
+}
+
+/** Place of the part that is seen. */
+export function seenBox(clip: Pick<Shaped, 'crop' | 'flipX'>, box: Box): Box {
+  const part = cropped(clip)
+  const [dx, dy] = turn(part.x * box.width, part.y * box.height, box.rotation)
+  return { cx: box.cx + dx, cy: box.cy + dy, width: box.width * part.width, height: box.height * part.height, rotation: box.rotation }
 }
 
 type Four = [number, number, number, number]
 
 /** Box of the object at a moment of the file: centre x and y, width and height. `sigma` smooths it over time, in seconds. */
 export function objectAt(track: Tracking, s: number, sigma = 0): Four {
-  const n = track.boxes.length / 4
   const place = (s - track.from) / track.step
+  // The camera does not glide from one shot to the next: only the boxes of the same shot are used.
+  const from = track.shots?.findLast(v => v <= s + 1e-3) ?? -Infinity
+  const to = track.shots?.find(v => v > s + 1e-3) ?? Infinity
+  const last = track.boxes.length / 4 - 1
+  const low = clamp(Math.ceil((from - track.from) / track.step - 1e-6), 0, last)
+  const high = clamp(Math.ceil((to - track.from) / track.step - 1e-6) - 1, low, last)
   const read = (i: number): Four => {
-    const v = clamp(i, 0, n - 1)
+    const v = clamp(i, low, high)
     const a = Math.floor(v)
-    const b = Math.min(n - 1, a + 1)
+    const b = Math.min(high, a + 1)
     const part = (k: number) => track.boxes[a * 4 + k] + (track.boxes[b * 4 + k] - track.boxes[a * 4 + k]) * (v - a)
     return [part(0), part(1), part(2), part(3)]
   }
@@ -53,10 +81,7 @@ export function objectAt(track: Tracking, s: number, sigma = 0): Four {
 
 /** Offset in pixels of a point of the picture from the centre of its box, with the mirror and the turn. */
 function offset(clip: MediaClip, box: Box, x: number, y: number): [number, number] {
-  const a = (box.rotation * Math.PI) / 180
-  const u = x * box.width * (clip.flipX ? -1 : 1)
-  const v = y * box.height
-  return [u * Math.cos(a) - v * Math.sin(a), u * Math.sin(a) + v * Math.cos(a)]
+  return turn(x * box.width * (clip.flipX ? -1 : 1), y * box.height, box.rotation)
 }
 
 const momentOf = (clip: MediaClip, t: number, tools: Helpers) => tools.shown?.(clip) ?? sourceTime(clip, clamp(t, clip.start, clipEnd(clip)))
@@ -68,10 +93,11 @@ function centred(clip: MediaClip, at: Transform, t: number, W: number, H: number
   const fix = tools.fix(clip, s)
   if (fix) [x, y] = applyFix(fix, x, y, track.aspect)
   const box = mediaBox(clip, at, W, H, track.aspect, 1)
-  const [px, py] = offset(clip, box, x, y)
+  const part = cropped(clip)
+  const [px, py] = offset(clip, box, x - part.x * (clip.flipX ? -1 : 1), y - part.y)
   // The frame never leaves the picture. Along a side where the picture is not larger than the frame nothing moves.
   const move = (v: number, p: number, side: number, frame: number) => (side > frame + 0.5 ? clamp(v * frame - p, (frame - side) / 2, (side - frame) / 2) / frame : v)
-  return { ...at, x: move(at.x, px, box.width, W), y: move(at.y, py, box.height, H) }
+  return { ...at, x: move(at.x, px, box.width * part.width, W), y: move(at.y, py, box.height * part.height, H) }
 }
 
 /** The clip that carries the tracking: the one on screen now, or else the nearest in time. */
@@ -95,7 +121,7 @@ export function objectOnFrame(project: Project, host: MediaClip, t: number, tool
   }
   const box = mediaBox(host, at, W, H, track.aspect, 1)
   const [px, py] = offset(host, box, x, y)
-  return { x: at.x + px / W, y: at.y + py / H, width: (width * box.width) / Math.min(W, H) }
+  return { x: (box.cx + px) / W - 0.5, y: (box.cy + py) / H - 0.5, width: (width * box.width) / Math.min(W, H) }
 }
 
 function ownPlace(project: Project, clip: Clip, t: number, tools: Helpers): Transform {
@@ -131,8 +157,8 @@ export function toPicture(project: Project, clip: MediaClip, t: number, x: numbe
   const at = placeAt(project, clip, t, tools)
   const box = mediaBox(clip, at, W, H, aspect, 1)
   const a = (box.rotation * Math.PI) / 180
-  const dx = (x - at.x) * W
-  const dy = (y - at.y) * H
+  const dx = (x + 0.5) * W - box.cx
+  const dy = (y + 0.5) * H - box.cy
   const u = ((dx * Math.cos(a) + dy * Math.sin(a)) / box.width) * (clip.flipX ? -1 : 1)
   const v = (dy * Math.cos(a) - dx * Math.sin(a)) / box.height
   const fix = tools.fix(clip, momentOf(clip, t, tools))

@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent, type ReactNode, type RefObject, useSyncExternalStore } from 'react'
 import { clamp, clipEnd, findClip, freeStart, keyTimes, previousClip, projectDuration, snap, snapToFrame, sourceTime, transitionInto, trimClip, valueAt } from '../../shared/timeline.ts'
 import type { Clip, Media, Project, Track } from '../../shared/types.ts'
 import { mediaUrl } from '../api.ts'
 import { player } from '../engine/player.ts'
+import { duckAt, heardVersion, loadPeaks } from '../sound.ts'
 import {
-  addMedia, addTrack, dragKeys, duplicateSelected, edit, mediaById, moveClips, redo, removeSelected, removeTrack, splitAtPlayhead,
-  toggleTrack, trackKindFor, undo, updateClip, useStore,
+  addMedia, addTrack, dragKeys, duplicateSelected, edit, mediaById, moveClips, redo, removeMarker, removeSelected, removeTrack, splitAtPlayhead,
+  toggleMarker, toggleTrack, trackKindFor, undo, updateClip, useStore,
 } from '../store.ts'
 import { ClipMenu } from './ClipMenu.tsx'
 import { clock } from './fields.tsx'
@@ -28,7 +29,7 @@ interface Drag {
 }
 
 const snapPoints = (p: Project, ignore: string[]) => [
-  0, player.time, ...p.tracks.flatMap(t => t.clips.filter(c => !ignore.includes(c.id)).flatMap(c => [c.start, clipEnd(c)])),
+  0, player.time, ...(p.markers ?? []), ...p.tracks.flatMap(t => t.clips.filter(c => !ignore.includes(c.id)).flatMap(c => [c.start, clipEnd(c)])),
 ]
 
 export function Timeline({ children }: { children?: ReactNode }) {
@@ -121,7 +122,7 @@ export function Timeline({ children }: { children?: ReactNode }) {
   const laneAt = (clientY: number, kind: Track['kind']) => {
     for (const el of scroller.current!.querySelectorAll<HTMLElement>('[data-track]')) {
       const r = el.getBoundingClientRect()
-      if (clientY >= r.top && clientY < r.bottom) return project.tracks.find(t => t.id === el.dataset.track && t.kind === kind)?.id ?? null
+      if (clientY >= r.top && clientY < r.bottom) return project.tracks.find(t => t.id === el.dataset.track && t.kind === kind && !t.locked)?.id ?? null
     }
     return null
   }
@@ -264,6 +265,7 @@ export function Timeline({ children }: { children?: ReactNode }) {
           <IconButton icon="redo" label="Повторить (Ctrl+Shift+Z)" onClick={redo} disabled={!canRedo} />
           <i className="divider" />
           <IconButton icon="split" label="Разрезать под курсором (S)" onClick={splitAtPlayhead} disabled={!total} />
+          <IconButton icon="flag" label="Метка под курсором (M)" onClick={toggleMarker} disabled={!total} />
           <IconButton icon="copy" label="Дублировать (Ctrl+D)" onClick={duplicateSelected} disabled={!selection.length} />
           <IconButton icon="trash" label="Удалить (Delete)" onClick={() => removeSelected(false)} disabled={!selection.length} />
           <IconButton icon="ripple" label="Удалить и сдвинуть остальное (Shift+Delete)" onClick={() => removeSelected(true)} disabled={!selection.length} />
@@ -288,6 +290,7 @@ export function Timeline({ children }: { children?: ReactNode }) {
               <span title={track.name}>{track.name}</span>
               {track.kind !== 'text' && <IconButton size={15} icon={track.muted ? 'mute' : 'sound'} label={track.muted ? 'Включить звук дорожки' : 'Выключить звук дорожки'} onClick={() => toggleTrack(track.id, 'muted')} />}
               {track.kind !== 'audio' && <IconButton size={15} icon={track.hidden ? 'eyeOff' : 'eye'} label={track.hidden ? 'Показать дорожку' : 'Скрыть дорожку'} onClick={() => toggleTrack(track.id, 'hidden')} />}
+              {track.clips.length > 0 && <IconButton size={15} icon={track.locked ? 'lock' : 'unlock'} pressed={!!track.locked} label={track.locked ? 'Снять защиту с дорожки' : 'Защитить дорожку от изменений'} onClick={() => toggleTrack(track.id, 'locked')} />}
               {track.clips.length === 0 && <IconButton size={15} icon="close" label="Убрать пустую дорожку" onClick={() => removeTrack(track.id)} />}
             </div>
           ))}
@@ -296,8 +299,9 @@ export function Timeline({ children }: { children?: ReactNode }) {
         <div className="scroller" ref={scroller} onDragOver={onDragOver} onDragLeave={() => setDropLane(null)} onDrop={onDrop}>
           <div className="content" style={{ width }}>
             <Ruler view={view} zoom={zoom} onPointerDown={scrub} />
+            {project.markers?.map(m => <button type="button" key={m} className="marker" style={{ left: m * zoom }} title={`Метка ${clock(m)}. Двойной щелчок уберёт её`} aria-label={`Метка ${clock(m)}`} onPointerDown={e => e.stopPropagation()} onClick={() => player.seek(m)} onDoubleClick={() => removeMarker(m)} />)}
             {project.tracks.map(track => (
-              <div key={track.id} data-track={track.id} className={`lane ${track.kind}`} data-off={track.hidden || track.muted || undefined}
+              <div key={track.id} data-track={track.id} className={`lane ${track.kind}`} data-off={track.hidden || track.muted || undefined} data-locked={track.locked || undefined}
                 data-target={dropLane === track.id || (drag && drag.trackId === track.id) || undefined} style={{ height: laneHeight(track) }}
                 onPointerDown={e => {
                   const x = e.clientX
@@ -317,7 +321,7 @@ export function Timeline({ children }: { children?: ReactNode }) {
                       }} />
                   )
                 ))}
-                {!drag && track.kind !== 'text' && track.clips.map(clip => {
+                {!drag && !track.locked && track.kind !== 'text' && track.clips.map(clip => {
                   const previous = previousClip(track, clip)
                   if (!previous || Math.min(previous.duration, clip.duration) * zoom < 26) return null
                   const half = (transitionInto(track, clip)?.half ?? 0) * zoom
@@ -393,7 +397,6 @@ function ClipView({ clip, track, zoom, view, selected, ghost, onPointerDown, onT
 }
 
 const thumbs = new Map<string, Promise<HTMLImageElement>>()
-const peaks = new Map<string, Promise<Uint8Array>>()
 function cached<T>(map: Map<string, Promise<T>>, id: string, load: () => Promise<T>) {
   let item = map.get(id)
   if (!item) map.set(id, (item = load()))
@@ -406,10 +409,14 @@ function ClipPicture({ clip, media, zoom, height, from, to }: { clip: Extract<Cl
   const [strip, setStrip] = useState<HTMLImageElement | null>(null)
   const [wave, setWave] = useState<Uint8Array | null>(null)
   const width = Math.max(0, Math.round(to - from))
+  const sound = clip.kind === 'audio'
+  // The wave of music that gives way to a voice is drawn as it will sound.
+  const project = useStore(s => (clip.duck === undefined ? null : s.project))
+  const heard = useSyncExternalStore(heardVersion.subscribe, heardVersion.get)
 
   useEffect(() => {
     let alive = true
-    if (media.kind !== 'audio')
+    if (!sound)
       cached(thumbs, media.id, async () => {
         const img = new Image()
         img.src = mediaUrl(media.id, media.kind === 'image' ? 'file' : 'thumbs')
@@ -417,9 +424,9 @@ function ClipPicture({ clip, media, zoom, height, from, to }: { clip: Extract<Cl
         return img
       }).then(img => alive && setStrip(img), () => {})
     if (media.hasAudio)
-      cached(peaks, media.id, async () => new Uint8Array(await (await fetch(mediaUrl(media.id, 'peaks'))).arrayBuffer())).then(p => alive && setWave(p), () => {})
+      void loadPeaks(media.id).then(p => alive && setWave(p))
     return () => void (alive = false)
-  }, [media])
+  }, [media.id, media.hasAudio, media.kind, sound])
 
   useLayoutEffect(() => {
     const canvas = ref.current
@@ -429,9 +436,9 @@ function ClipPicture({ clip, media, zoom, height, from, to }: { clip: Extract<Cl
     canvas.height = height * dpr
     const ctx = canvas.getContext('2d')!
     ctx.scale(dpr, dpr)
-    const waveHeight = media.kind === 'audio' ? height : wave ? 16 : 0
+    const waveHeight = sound ? height : wave ? 16 : 0
     const stripHeight = height - waveHeight
-    if (strip && media.kind !== 'audio') {
+    if (strip && !sound) {
       const count = media.kind === 'image' ? 1 : media.thumbCount ?? 1
       const sw = strip.naturalWidth / count
       const tile = Math.max(8, (stripHeight * sw) / strip.naturalHeight)
@@ -442,18 +449,18 @@ function ClipPicture({ clip, media, zoom, height, from, to }: { clip: Extract<Cl
       }
     }
     if (wave) {
-      ctx.fillStyle = media.kind === 'audio' ? 'rgba(200,235,210,.72)' : 'rgba(205,225,240,.75)'
+      ctx.fillStyle = sound ? 'rgba(200,235,210,.72)' : 'rgba(205,225,240,.75)'
       const middle = stripHeight + waveHeight / 2
       for (let x = 0; x < width; x += 2) {
         const a = Math.floor(sourceTime(clip, clip.start + (from + x) / zoom) * PEAKS)
         const b = Math.max(a + 1, Math.floor(sourceTime(clip, clip.start + (from + x + 2) / zoom) * PEAKS))
         let max = 0
         for (let i = a; i < b; i += Math.max(1, (b - a) >> 4)) max = Math.max(max, wave[i] ?? 0)
-        const h = Math.max(1, Math.min(1, (max / 255) * valueAt(clip, 'volume', (from + x) / zoom)) * (waveHeight - 3))
+        const h = Math.max(1, Math.min(1, (max / 255) * valueAt(clip, 'volume', (from + x) / zoom) * (project ? duckAt(project, clip, clip.start + (from + x) / zoom) : 1)) * (waveHeight - 3))
         ctx.fillRect(x, middle - h / 2, 1.4, h)
       }
     }
-  }, [strip, wave, width, height, from, to, zoom, clip, media])
+  }, [strip, wave, width, height, from, to, zoom, clip, media, project, project && heard])
 
   return width ? <canvas ref={ref} style={{ left: from, width, height }} /> : null
 }

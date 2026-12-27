@@ -5,6 +5,8 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { MediaClip, TranscribeJob } from '../shared/types.ts'
 import { renderAudio } from './audio.ts'
+import { getMedia } from './media.ts'
+import { saveWords } from './notes.ts'
 import { paths } from './paths.ts'
 
 /** Folder inside tools/. Kept short: the ONNX runtime cannot open paths over 260 characters. */
@@ -23,8 +25,8 @@ const jobs = new Map<string, { job: TranscribeJob; cancel: () => void }>()
 export const getJob = (id: string) => jobs.get(id)?.job
 export const cancelJob = (id: string) => jobs.get(id)?.cancel()
 
-/** Recognises speech in the mix of the given clips, so word times are already timeline times. */
-export function startTranscribe(clips: MediaClip[], language: string): TranscribeJob {
+/** Recognises speech in the mix of the given clips, so word times are already timeline times. With `keep` the words are saved with that file. */
+export function startTranscribe(clips: MediaClip[], language: string, keep?: string): TranscribeJob {
   const job: TranscribeJob = { id: randomUUID(), status: 'running', progress: 0, stage: 'Готовлю звук' }
   const pcm = join(paths.temp, `${job.id}.f32`)
   let child: ReturnType<typeof spawn> | undefined
@@ -62,6 +64,8 @@ export function startTranscribe(clips: MediaClip[], language: string): Transcrib
       child.on('error', reject)
       child.on('close', code => (code === 0 && (job.result || job.need) ? resolve() : reject(new Error(errors || `exit code ${code}`))))
     })
+    const media = keep && job.result ? getMedia(keep) : undefined
+    if (media) await saveWords(media, job.result!)
     Object.assign(job, job.need ? { status: 'error', error: 'Для этого языка нужна ещё одна модель.' } : { status: 'done', progress: 1 })
   }
 

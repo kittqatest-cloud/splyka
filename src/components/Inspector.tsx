@@ -1,11 +1,12 @@
 import { findClip, previousClip, sourceEnd, transitionInto } from '../../shared/timeline.ts'
-import type { Animated, Direction, Mask, MaskShape, MediaClip, TextClip, Track, Transition } from '../../shared/types.ts'
+import type { Animated, Direction, Mask, MaskShape, MediaClip, Project, SoundVersion, TextClip, Track, Transition } from '../../shared/types.ts'
 import { player } from '../engine/player.ts'
 import { FONTS } from '../fonts.ts'
 import { MASK_NAMES, newMask, TRANSITIONS } from '../presets.ts'
 import {
-  derive, edit, resetTransform, setAllTransitions, setClip, setPace, setProject, setStyle, setText, setTransform, setVolume, updateClip, useStore, type ClipTab,
+  clearMarkers, derive, edit, reframe, resetTransform, setAllTransitions, setClip, setPace, setProject, setStyle, setText, setTransform, setVolume, updateClip, useStore, type ClipTab,
 } from '../store.ts'
+import { CropSettings, DetachButton, EffectSettings, KeySettings, LutSettings, MusicSettings, ObjectSettings } from './Extras.tsx'
 import { ColorSettings } from './Looks.tsx'
 import { AnimatedSlider, KeyBar, SpeedCurve } from './Motion.tsx'
 import { Processing } from './Processing.tsx'
@@ -33,13 +34,27 @@ export function Inspector() {
 
 function ProjectSettings() {
   const project = useStore(s => s.project)!
+  const shapes = ([['9:16', 'вертикальная'], ['1:1', 'квадрат'], ['4:5', 'для ленты'], ['16:9', 'горизонтальная']] as [Project['aspect'], string][]).filter(([aspect]) => aspect !== project.aspect)
+  const filled = project.tracks.some(t => t.kind === 'video' && t.clips.length)
   return (
+    <>
     <Section title="Ролик">
       <Select label="Формат" value={project.aspect} onChange={aspect => setProject({ aspect })} options={[['9:16', '9:16'], ['16:9', '16:9'], ['1:1', '1:1'], ['4:5', '4:5']]} />
       <Select label="Кадров в секунду" value={project.fps} onChange={fps => setProject({ fps })} options={[[24, '24'], [25, '25'], [30, '30'], [50, '50'], [60, '60']]} />
-      <Color label="Фон" value={project.background} onChange={background => setProject({ background })} />
+      <Segmented label="Поля вокруг видео" value={project.backdrop ?? 'none'} onChange={v => setProject({ backdrop: v === 'none' ? undefined : v })} options={[['none', 'Цвет'], ['blur', 'Размытие']]} />
+      {project.backdrop !== 'blur' && <Color label="Цвет полей" value={project.background} onChange={background => setProject({ background })} />}
+      {!!project.markers?.length && <button type="button" className="quiet" onClick={clearMarkers}>Убрать все метки ({project.markers.length})</button>}
       <p className="hint">Выделите клип, чтобы изменить его размер, скорость, звук или стиль.</p>
     </Section>
+    {filled && (
+      <Section title="Версия другого формата">
+        <div className="chips">
+          {shapes.map(([aspect, name]) => <button type="button" key={aspect} onClick={() => reframe(aspect, name)}>{aspect}</button>)}
+        </div>
+        <p className="hint">Получится копия проекта, где человек остаётся в кадре. Этот проект не изменится.</p>
+      </Section>
+    )}
+    </>
   )
 }
 
@@ -180,27 +195,34 @@ function MediaSettings({ clip, track }: { clip: MediaClip; track: Track }) {
               {clip.cutout && media.derived?.cutout?.status === 'ready' && <p className="hint">Новый фон поставьте на видеодорожку ниже или выберите цвет в настройках ролика.</p>}
             </Section>
           )}
+          {media && <CropSettings clip={clip} media={media} />}
+          {media && <ObjectSettings clip={clip} media={media} />}
+          <KeySettings clip={clip} />
           {media && clip.kind === 'video' && <SteadySettings clip={clip} media={media} />}
           {clip.kind === 'video' && <TrackSettings clip={clip} />}
           {media && <EnlargeSettings clip={clip} media={media} />}
           <MaskSettings clip={clip} />
         </>
       )}
-      {tab === 'color' && <ColorSettings clip={clip} />}
+      {tab === 'color' && <><ColorSettings clip={clip} /><LutSettings clip={clip} /><EffectSettings clip={clip} /></>}
       {tab === 'speed' && <SpeedSettings clip={clip} />}
       {tab === 'speed' && media?.status === 'ready' && clip.kind === 'video' && <SmoothSettings clip={clip} media={media} />}
       {tab === 'sound' && media && (
+        <>
         <Section title="Звук">
           <AnimatedSlider clip={clip} prop="volume" label="Громкость" unit="%" factor={100} min={0} max={200} onChange={volume => setVolume(clip.id, volume)} />
-          <KeyBar clip={clip} props={['volume']} hint="Ключи делают музыку тише под речь: поставьте ключ, сдвиньте курсор и измените громкость." />
-          <Select label="Очистка голоса" value={clip.voice ?? 'off'} options={[['off', 'Нет'], ['clean', 'Убрать шум'], ['studio', 'Студийный звук']]} onChange={v => {
-            const voice = v === 'off' ? undefined : (v as 'clean' | 'studio')
+          <KeyBar clip={clip} props={['volume']} hint="Ключи меняют громкость по ходу клипа: поставьте ключ, сдвиньте курсор и измените её." />
+          <Select label="Обработка" value={clip.voice ?? 'off'} options={[['off', 'Нет'], ['clean', 'Убрать шум'], ['studio', 'Студийный звук'], ['vocals', 'Только голос'], ['music', 'Только музыка']]} onChange={v => {
+            const voice = v === 'off' ? undefined : (v as SoundVersion)
             setClip(clip.id, { voice })
             if (voice) void derive(media.id, voice)
           }} />
           {clip.voice && <Processing media={media} kind={clip.voice} onStop={() => setClip(clip.id, { voice: undefined })} />}
-          {clip.voice && <p className="hint">Для записей с речью. Музыку такая очистка портит.</p>}
+          {(clip.voice === 'clean' || clip.voice === 'studio') && <p className="hint">Для записей с речью. Музыку такая очистка портит.</p>}
+          {clip.kind === 'video' && <DetachButton clip={clip} />}
         </Section>
+        {clip.kind === 'audio' && <MusicSettings clip={clip} />}
+        </>
       )}
       {tab === 'join' && (
         <>

@@ -6,18 +6,21 @@ import { basename, join } from 'node:path'
 import express, { type NextFunction, type Request, type Response } from 'express'
 import { MAX_FPS } from '../shared/smooth.ts'
 import { projectDuration } from '../shared/timeline.ts'
-import type { Derived, ImportResult, MediaClip, Project, ProjectSummary } from '../shared/types.ts'
-import { cancelDerive, derive, enlarge, LARGEST, smooth } from './derive.ts'
+import type { Derived, ImportResult, Media, MediaClip, Project, ProjectSummary } from '../shared/types.ts'
+import { cancelDerive, cutObject, derive, enlarge, LARGEST, smooth } from './derive.ts'
 import { appendExport, cancelExport, finishExport, startExport } from './export.ts'
+import { addLut, listLuts, lutFile, removeLut } from './luts.ts'
 import { derivedFile, getMedia, importMedia, importPath, listMedia, loadLibrary, mediaDir, removeMedia } from './media.ts'
 import { fetchModel, hasModel, isModel, modelIds, modelState, needModel, stopModel } from './models.ts'
+import { beatsOf, readWords } from './notes.ts'
+import { lookAt, stopLooking } from './object.ts'
 import { paths } from './paths.ts'
 import { forgetPhones, guardPhone, isPhone, phoneAccess, startPhone, stopPhone } from './phone.ts'
 import { pickFiles } from './pick.ts'
 import { finish, getRender, reportRender, startRender } from './render.ts'
 import { listVoices, speak } from './speech.ts'
 import { deleteUnused, emptyTrash, storageReport } from './storage.ts'
-import { cancelTrack, getTrack, startTrack } from './track.ts'
+import { cancelTrack, getTrack, startFocus, startTrack } from './track.ts'
 import { cancelJob, FAST, getJob, pathTooLong, startTranscribe } from './transcribe.ts'
 
 const PORT = Number(process.env.PORT ?? 4790)
@@ -106,15 +109,15 @@ app.delete('/api/media/:id', async (req, res) => {
 
 const derivedKind = (req: Request) => {
   const kind = String(req.params.kind)
-  if (!['cutout', 'clean', 'studio', 'motion'].includes(kind)) throw Object.assign(new Error('Bad kind'), { status: 400 })
+  if (!['cutout', 'clean', 'studio', 'motion', 'vocals', 'music'].includes(kind)) throw Object.assign(new Error('Bad kind'), { status: 400 })
   return kind as Derived
 }
 app.post('/api/media/:id/derive/:kind', (req, res) => {
   const media = getMedia(id(req))
   const kind = derivedKind(req)
   if (media?.status !== 'ready') return void res.status(404).json({ error: 'Файл не найден.' })
-  needModel(({ cutout: 'cutout', clean: 'voice', studio: 'voice', motion: 'ffmpeg' } as const)[kind])
-  const fits = { cutout: media.kind !== 'audio', motion: media.kind === 'video', clean: media.hasAudio, studio: media.hasAudio }[kind]
+  needModel(({ cutout: 'cutout', clean: 'voice', studio: 'voice', motion: 'ffmpeg', vocals: 'stems', music: 'stems' } as const)[kind])
+  const fits = { cutout: media.kind !== 'audio', motion: media.kind === 'video', clean: media.hasAudio, studio: media.hasAudio, vocals: media.hasAudio, music: media.hasAudio }[kind]
   if (!fits) return void res.status(400).json({ error: 'Этому файлу такая обработка не подходит.' })
   derive(media, kind)
   res.json(media)
@@ -161,6 +164,14 @@ app.post('/api/track', json, (req, res) => {
     return void res.status(400).json({ error: 'Обведите объект ещё раз.' })
   res.json(startTrack(media, from, to, at, box))
 })
+app.post('/api/focus', json, (req, res) => {
+  const media = getMedia(String(req.body.mediaId))
+  const [from, to, frame] = [req.body.from, req.body.to, req.body.frame]
+  if (media?.status !== 'ready' || media.kind !== 'video') return void res.status(404).json({ error: 'Файл не найден.' })
+  needModel('cutout')
+  if (![from, to, frame].every(Number.isFinite) || !(to > from) || !(frame > 0.2 && frame < 5)) return void res.status(400).json({ error: 'Неверный отрезок.' })
+  res.json(startFocus(media, from, to, frame))
+})
 app.get('/api/track/:id', (req, res) => {
   const job = getTrack(id(req))
   if (!job) return void res.status(404).json({ error: 'Задача не найдена.' })
@@ -168,6 +179,63 @@ app.get('/api/track/:id', (req, res) => {
 })
 app.delete('/api/track/:id', (req, res) => {
   cancelTrack(id(req))
+  res.json({ ok: true })
+})
+
+// Cutting out an object by clicks
+const isClick = (c: unknown) => !!c && typeof c === 'object' && 'x' in c && 'y' in c && 'add' in c && Number.isFinite(c.x) && Number.isFinite(c.y) && typeof c.add === 'boolean'
+function objectOf(req: Request, res: Response): { media: Media; at: number; clicks: object[] } | null {
+  const media = getMedia(String(req.body.mediaId))
+  const { at, clicks } = req.body
+  const refuse = (status: number, error: string) => {
+    res.status(status).json({ error })
+    return null
+  }
+  if (media?.status !== 'ready' || media.kind === 'audio') return refuse(404, 'Файл не найден.')
+  needModel('object')
+  if (!Number.isFinite(at) || !Array.isArray(clicks) || !clicks.length || clicks.length > 30 || !clicks.every(isClick)) return refuse(400, 'Щёлкните по предмету ещё раз.')
+  return { media, at, clicks }
+}
+app.post('/api/object/look', json, async (req, res) => {
+  const asked = objectOf(req, res)
+  if (asked) res.json({ mask: await lookAt(asked.media, asked.at, asked.clicks) })
+})
+app.post('/api/object/cut', json, async (req, res) => {
+  const asked = objectOf(req, res)
+  if (!asked) return
+  const from = Math.max(0, Number(req.body.from) || 0)
+  const to = Math.min(asked.media.duration, Number(req.body.to) || asked.media.duration)
+  if (asked.media.kind === 'video' && !(to - from > 0.05)) return void res.status(400).json({ error: 'Слишком короткий клип.' })
+  stopLooking()
+  res.json(await cutObject(asked.media, from, to, asked.at, asked.clicks))
+})
+
+// What is known about a file
+const sounding = (req: Request, res: Response) => {
+  const media = getMedia(id(req))
+  if (media?.status === 'ready' && media.hasAudio) return media
+  res.status(404).json({ error: 'В файле нет звука.' })
+}
+app.get('/api/media/:id/words', async (req, res) => {
+  const media = sounding(req, res)
+  if (media) res.json((await readWords(media)) ?? { language: '', words: [] })
+})
+app.get('/api/media/:id/beats', async (req, res) => {
+  const media = sounding(req, res)
+  if (media) res.json(await beatsOf(media))
+})
+
+// Colour tables
+app.get('/api/luts', async (_req, res) => void res.json(await listLuts()))
+app.post('/api/luts', express.text({ type: 'text/plain', limit: '80mb' }), async (req, res) => {
+  res.json(await addLut(basename(decodeURIComponent(String(req.headers['x-filename'] ?? 'LUT'))), typeof req.body === 'string' ? req.body : ''))
+})
+app.get('/api/luts/:id', (req, res) => {
+  if (!existsSync(lutFile(id(req)))) return void res.status(404).end()
+  res.type('text/plain').sendFile(lutFile(id(req)), { maxAge: '1h' })
+})
+app.delete('/api/luts/:id', async (req, res) => {
+  await removeLut(id(req))
   res.json({ ok: true })
 })
 
@@ -251,7 +319,8 @@ app.post('/api/transcribe', json, (req, res) => {
   if (!clips.length) return void res.status(400).json({ error: 'В выбранных клипах нет звука.' })
   const language = /^([a-z]{2}|auto)$/.test(req.body.language) ? req.body.language : 'auto'
   needModel(language === 'auto' || FAST.includes(language) ? 'captions' : 'languages')
-  res.json(startTranscribe(clips, language))
+  const keep = getMedia(String(req.body.keep ?? ''))?.id
+  res.json(startTranscribe(clips, language, keep))
 })
 app.get('/api/transcribe/:id', (req, res) => {
   const job = getJob(id(req))

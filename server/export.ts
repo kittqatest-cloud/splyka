@@ -6,7 +6,7 @@ import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { projectDuration } from '../shared/timeline.ts'
 import type { Project } from '../shared/types.ts'
-import { audibleClips, renderAudio } from './audio.ts'
+import { mixProject } from './audio.ts'
 import { ffmpeg } from './ffmpeg.ts'
 import { paths } from './paths.ts'
 
@@ -52,7 +52,7 @@ export async function finishExport(id: string, project: Project, codec: 'avc' | 
   const audio = join(paths.temp, `${id}.m4a`)
   const output = join(paths.temp, `${id}.mp4`)
   try {
-    await renderAudio(audibleClips(project), projectDuration(project), audio, ['-c:a', 'aac', '-b:a', '256k'])
+    await mixProject(project, projectDuration(project), audio, ['-c:a', 'aac', '-b:a', '256k'])
     await ffmpeg(['-i', video(id), '-i', audio, '-map', '0:v', '-map', '1:a', '-c', 'copy', ...(codec === 'hevc' ? ['-tag:v', 'hvc1'] : []), '-movflags', '+faststart', output])
     const file = freeName(project.name)
     await moveTo(output, join(paths.exports, file))

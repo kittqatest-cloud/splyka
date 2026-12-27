@@ -111,10 +111,10 @@ export function FollowSettings({ clip }: { clip: Clip }) {
 
 /** Seconds of work for one frame, measured on a laptop with built-in graphics. */
 const costOf = (m: Media) => 0.6 + (2.8 * m.width * m.height) / 1e6
-const lasts = (seconds: number) => (seconds < 90 ? 'около минуты' : seconds < 5400 ? `примерно ${Math.round(seconds / 60)} мин` : `примерно ${comma(seconds / 3600)} ч`)
+export const lasts = (seconds: number) => (seconds < 90 ? 'около минуты' : seconds < 5400 ? `примерно ${Math.round(seconds / 60)} мин` : `примерно ${comma(seconds / 3600)} ч`)
 
 /** Progress of the copy that will take the place of the file. */
-function CopyJob({ clip, doing, ready }: { clip: MediaClip; doing: string; ready: string }) {
+export function CopyJob({ clip, doing, ready }: { clip: MediaClip; doing: string; ready: string }) {
   const copy = useStore(s => s.media.find(m => m.id === clip.larger?.mediaId))
   return (
     <div className="job" role="status">
@@ -137,7 +137,7 @@ export function SmoothSettings({ clip, media }: { clip: MediaClip; media: Media 
   if (!plan && !working) return null
   return (
     <Section title="Плавное замедление">
-      {working ? <CopyJob clip={clip} doing="Рисую кадры" ready="Поставить плавную версию" /> : clip.larger ? <p className="hint">Станет доступно, когда закончится увеличение.</p> : (
+      {working ? <CopyJob clip={clip} doing="Рисую кадры" ready="Поставить плавную версию" /> : clip.larger ? <p className="hint">Станет доступно, когда закончится другая обработка.</p> : (
         <>
           <button type="button" onClick={() => smooth(clip, plan!)}>Дорисовать кадры</button>
           <p className="hint">
@@ -158,7 +158,7 @@ export function EnlargeSettings({ clip, media }: { clip: MediaClip; media: Media
   if (!sides.length && !clip.larger) return null
   return (
     <Section title="Улучшить качество" folded active={!!clip.larger}>
-      {clip.larger?.how === 'smooth' ? <p className="hint">Станет доступно, когда будут готовы плавные кадры.</p> : clip.larger ? (
+      {clip.larger?.how ? <p className="hint">Станет доступно, когда закончится другая обработка.</p> : clip.larger ? (
         <CopyJob clip={clip} doing="Увеличиваю" ready="Поставить улучшенную версию" />
       ) : (
         <>

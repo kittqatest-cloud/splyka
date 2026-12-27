@@ -1,5 +1,6 @@
 // Colour and masks, done by one shader. Works on premultiplied pixels, so transparent pictures keep clean edges.
-import type { Grade, Mask, MaskShape } from '../../shared/types.ts'
+import type { ChromaKey, Effect, EffectKind, Grade, Lut, Mask, MaskShape } from '../../shared/types.ts'
+import { lutTable } from '../luts.ts'
 
 const VERTEX = `#version 300 es
 out vec2 uv;
@@ -11,6 +12,7 @@ void main() {
 
 const FRAGMENT = `#version 300 es
 precision highp float;
+precision highp sampler3D;
 in vec2 uv;
 out vec4 result;
 uniform sampler2D picture;
@@ -22,6 +24,13 @@ uniform int shape;      // 0 means no mask
 uniform vec2 centre, extent;
 uniform float angle, feather, corner;
 uniform bool inverted;
+uniform bool keyed;
+uniform vec3 keyColor;
+uniform float keyRange, keySoft;
+uniform sampler3D table;
+uniform float tableSize, tableShare;
+uniform int effect;     // 0 means none
+uniform float amount, moment;
 
 const vec3 LUMA = vec3(.2126, .7152, .0722);
 
@@ -30,7 +39,88 @@ vec3 straight(vec2 at) {
   return c.a > 0. ? c.rgb / c.a : vec3(0);
 }
 
-vec3 grade(vec3 c) {
+float random(vec2 p) {
+  p = fract(p * vec2(.1031, .1030) + 17.3);
+  p += dot(p, p.yx + 33.33);
+  return fract((p.x + p.y) * p.y * 91.7);
+}
+
+vec2 tone(vec3 c) {
+  return vec2(dot(c, vec3(-.1146, -.3854, .5)), dot(c, vec3(.5, -.4542, -.0458)));
+}
+// Colours are compared without brightness, so shadows on the screen disappear as well.
+vec4 cut(vec4 c) {
+  if (!keyed || c.a <= 0.) return c;
+  vec3 s = c.rgb / c.a;
+  float far = distance(tone(s), tone(keyColor));
+  float keep = smoothstep(keyRange, keyRange + keySoft + .001, far);
+  // The light of the screen on hair and shoulders loses its tint.
+  float near = 1. - smoothstep(keyRange + keySoft, keyRange + keySoft + .25, far);
+  if (keyColor.g >= keyColor.r && keyColor.g >= keyColor.b) s.g = mix(s.g, min(s.g, max(s.r, s.b)), near);
+  else if (keyColor.b >= keyColor.r) s.b = mix(s.b, min(s.b, max(s.r, s.g)), near);
+  else s.r = mix(s.r, min(s.r, max(s.g, s.b)), near);
+  return vec4(s, 1) * c.a * keep;
+}
+
+vec2 bend(vec2 at) {
+  if (effect == 3 || effect == 4) {
+    // Strips jump sideways. In the glitch they do it in bursts, in the tape a little all the time.
+    float tick = floor(moment * (effect == 3 ? 12. : 24.));
+    float strip = floor(at.y * (effect == 3 ? 14. : 60.));
+    float on = effect == 3 ? step(1. - .45 * amount, random(vec2(strip, tick))) * step(.35, random(vec2(tick, 7.))) : .06;
+    at.x += (random(vec2(strip + 3., tick)) - .5) * .22 * amount * on;
+  }
+  if (effect == 5) {
+    float cells = mix(160., 14., amount);
+    vec2 grid = size.x > size.y ? vec2(cells, cells * size.y / size.x) : vec2(cells * size.x / size.y, cells);
+    at = (floor(at * grid) + .5) / grid;
+  }
+  if (effect == 7) {
+    vec2 shift = vec2(sin(moment * 31.) + sin(moment * 47. + 1.), sin(moment * 37. + 2.) + sin(moment * 53.)) * .5;
+    at = (at - .5) / (1. + .1 * amount) + .5 + shift * .035 * amount;
+  }
+  return at;
+}
+
+vec4 take(vec2 at) {
+  if (effect == 6) {
+    // Points on a spiral over the reduced picture: wide and smooth, and still fast.
+    float reach = .06 * amount;
+    float level = max(0., log2(reach / max(texel.x, texel.y) / 4.));
+    vec4 sum = vec4(0);
+    for (int i = 0; i < 24; i++) {
+      float r = sqrt((float(i) + .5) / 24.) * reach;
+      float a = float(i) * 2.39996;
+      sum += textureLod(picture, clamp(at + vec2(cos(a), sin(a) * size.x / size.y) * r, 0., 1.), level);
+    }
+    return sum / 24.;
+  }
+  if (effect >= 2 && effect <= 4) {
+    float tick = floor(moment * 12.);
+    float wide = effect == 2 ? .02 * amount : effect == 3 ? .025 * amount * step(.4, random(vec2(tick, 1.))) : .006 * amount;
+    vec4 middle = texture(picture, at);
+    vec4 red = texture(picture, at - vec2(wide, 0));
+    vec4 blue = texture(picture, at + vec2(wide, 0));
+    return vec4(red.r, middle.g, blue.b, max(middle.a, max(red.a, blue.a)));
+  }
+  return texture(picture, at);
+}
+
+vec3 finish(vec3 c) {
+  float tick = floor(moment * 24.);
+  float noise = random(uv * size + vec2(tick * 37., tick * 17.)) - .5;
+  if (effect == 1) c += noise * .32 * amount * (1. - .5 * dot(c, LUMA));
+  if (effect == 4) {
+    c = mix(vec3(dot(c, LUMA)), c, 1. - .35 * amount);
+    c *= 1. - .16 * amount * (.5 + .5 * sin(uv.y * min(size.y, 480.) * 3.14159));
+    c += noise * .14 * amount + vec3(.03, .0, .04) * amount;
+    float band = fract(moment * .13);
+    c += .12 * amount * smoothstep(.04, 0., abs(uv.y - band)) * random(vec2(floor(uv.x * 90.), tick));
+  }
+  return clamp(c, 0., 1.);
+}
+
+vec3 grade(vec3 c, vec2 uv) {
   if (sharpen > 0.) {
     vec2 d = max(texel, 1. / size);
     vec3 around = (straight(uv + vec2(d.x, 0)) + straight(uv - vec2(d.x, 0)) + straight(uv + vec2(0, d.y)) + straight(uv - vec2(0, d.y))) / 4.;
@@ -101,12 +191,20 @@ float mask() {
 }
 
 void main() {
-  vec4 c = texture(picture, uv);
-  if (graded && c.a > 0.) c.rgb = grade(c.rgb / c.a) * c.a;
+  vec2 at = effect > 0 ? bend(uv) : uv;
+  vec4 c = cut(take(at));
+  if (c.a > 0.) {
+    vec3 s = c.rgb / c.a;
+    if (graded) s = grade(s, at);
+    if (tableShare > 0.) s = mix(s, texture(table, (clamp(s, 0., 1.) * (tableSize - 1.) + .5) / tableSize).rgb, tableShare);
+    if (effect > 0) s = finish(s);
+    c.rgb = s * c.a;
+  }
   result = shape > 0 ? c * mask() : c;
 }`
 
 const SHAPES: MaskShape[] = ['rect', 'ellipse', 'line', 'band', 'heart', 'star']
+const EFFECTS: EffectKind[] = ['grain', 'split', 'glitch', 'vhs', 'pixels', 'blur', 'shake']
 const LIMIT = 4096
 
 interface Engine {
@@ -116,6 +214,7 @@ interface Engine {
   moving: WebGLTexture
   /** Pictures do not change, so they are sent to the graphics card once. */
   still: Map<CanvasImageSource, WebGLTexture>
+  tables: Map<string, WebGLTexture>
 }
 let engine: Engine | null = null
 
@@ -140,7 +239,8 @@ function start(): Engine {
     if (!places.has(name)) places.set(name, gl.getUniformLocation(program, name))
     return places.get(name)!
   }
-  return { gl, canvas, at, moving: gl.createTexture(), still: new Map() }
+  gl.uniform1i(at('table'), 1)
+  return { gl, canvas, at, moving: gl.createTexture(), still: new Map(), tables: new Map() }
 }
 
 function send({ gl, moving, still }: Engine, image: CanvasImageSource, shrink: boolean) {
@@ -165,6 +265,41 @@ function send({ gl, moving, still }: Engine, image: CanvasImageSource, shrink: b
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
 }
 
+/** Puts a colour table on the graphics card. False while its file is still on the way. */
+function useTable({ gl, at, tables }: Engine, lut: Lut) {
+  const table = lutTable(lut.id)
+  if (!table) return false
+  gl.activeTexture(gl.TEXTURE1)
+  let texture = tables.get(lut.id)
+  if (!texture) {
+    tables.set(lut.id, (texture = gl.createTexture()))
+    gl.bindTexture(gl.TEXTURE_3D, texture)
+    const { size, data } = table
+    const four = new Float32Array(size ** 3 * 4)
+    for (let i = 0; i < size ** 3; i++) four.set([data[i * 3], data[i * 3 + 1], data[i * 3 + 2], 1], i * 4)
+    // This setting is for pictures only: numbers are refused with it.
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, size, size, size, 0, gl.RGBA, gl.FLOAT, four)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+    for (const name of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, name, gl.LINEAR)
+    for (const name of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, name, gl.CLAMP_TO_EDGE)
+  } else gl.bindTexture(gl.TEXTURE_3D, texture)
+  gl.activeTexture(gl.TEXTURE0)
+  gl.uniform1f(at('tableSize'), table.size)
+  return true
+}
+
+/** What the shader can do to a clip. */
+export interface Look {
+  color?: Grade
+  mask?: Mask
+  key?: ChromaKey
+  lut?: Lut
+  effect?: Effect
+  flipX?: boolean
+}
+export const hasLook = (l: Look) => !!l.mask || isGraded(l.color) || !!l.key || (!!l.lut && l.lut.strength > 0) || (!!l.effect && l.effect.amount > 0)
+
 export const isGraded = (g?: Grade) => !!g && Object.values(g).some(v => Math.abs(v) > 1e-4)
 
 export interface Processed {
@@ -173,8 +308,8 @@ export interface Processed {
   height: number
 }
 
-/** Applies colour and mask. The result takes the top left corner of the canvas and lives until the next call. */
-export function applyEffects(source: { image: CanvasImageSource; width: number; height: number }, width: number, height: number, look: { color?: Grade; mask?: Mask; flipX?: boolean }): Processed {
+/** Applies colour, mask and effects. `moment` is the time inside the clip: moving effects depend on nothing else, so the export repeats the preview. The result takes the top left corner of the canvas and lives until the next call. */
+export function applyEffects(source: { image: CanvasImageSource; width: number; height: number }, width: number, height: number, look: Look, moment = 0): Processed {
   if (engine?.gl.isContextLost()) engine = null
   engine ??= start()
   const { gl, canvas, at } = engine
@@ -183,15 +318,26 @@ export function applyEffects(source: { image: CanvasImageSource; width: number; 
   const h = Math.max(1, Math.round(height * k))
   if (canvas.width < w) canvas.width = w
   if (canvas.height < h) canvas.height = h
-  send(engine, source.image, source.width > w * 1.5)
+  const { color, mask, flipX, key, lut, effect } = look
+  send(engine, source.image, source.width > w * 1.5 || effect?.kind === 'blur')
   gl.viewport(0, canvas.height - h, w, h)
   gl.uniform2f(at('size'), w, h)
   gl.uniform2f(at('texel'), 1 / source.width, 1 / source.height)
 
-  const { color, mask, flipX } = look
   const graded = isGraded(color)
   gl.uniform1i(at('graded'), Number(graded))
   if (graded) for (const [name, v] of Object.entries(color!)) gl.uniform1f(at(name === 'fade' ? 'faded' : name), v)
+  gl.uniform1i(at('keyed'), Number(!!key))
+  if (key) {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(key.color.slice(i, i + 2), 16) / 255)
+    gl.uniform3f(at('keyColor'), r, g, b)
+    gl.uniform1f(at('keyRange'), key.range * 0.5)
+    gl.uniform1f(at('keySoft'), key.soft * 0.3)
+  }
+  gl.uniform1f(at('tableShare'), lut && useTable(engine, lut) ? lut.strength : 0)
+  gl.uniform1i(at('effect'), effect && effect.amount > 0 ? EFFECTS.indexOf(effect.kind) + 1 : 0)
+  gl.uniform1f(at('amount'), effect?.amount ?? 0)
+  gl.uniform1f(at('moment'), Math.max(0, moment))
   gl.uniform1i(at('shape'), mask ? SHAPES.indexOf(mask.shape) + 1 : 0)
   if (mask) {
     // The picture is mirrored later, the mask must stay where the user has put it.

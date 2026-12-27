@@ -1,19 +1,22 @@
 import { create } from 'zustand'
+import { photoShow, type Photo, type ShowOptions } from '../shared/photos.ts'
 import { growth, hostOf, objectOnFrame, offsetUnits, replaceFile } from '../shared/place.ts'
 import {
-  captionTimings, changeSpeed, clamp, clipEnd, findClip, freeStart, groupWords, moveKeys, previousClip, projectDuration, retimeWords, rippleDelete,
-  setEase, setValue, snapToFrame, sortClips, sourceEnd, splitClip, uid,
+  captionTimings, changeSpeed, clamp, clipEnd, findClip, frameSize, freeStart, groupWords, moveKeys, previousClip, projectDuration, retimeWords, rippleDelete,
+  setEase, setValue, snapToFrame, sortClips, sourceEnd, sourceTime, splitClip, timeBetween, uid,
 } from '../shared/timeline.ts'
 import { enlargedFps, type SmoothPlan } from '../shared/smooth.ts'
+import { cutRanges, punchIn, type Range } from '../shared/speech.ts'
 import type { Animated, Clip, Derived, Ease, ImportResult, Media, MediaClip, Project, SpeedPoint, TextClip, TextStyle, Track, Transform, Transition, Word } from '../shared/types.ts'
-import { api } from './api.ts'
+import { api, type Click } from './api.ts'
 import { onPhone } from './device.ts'
 import { player } from './engine/player.ts'
 import { fixFor } from './engine/steady.ts'
 import { wantedParts } from './parts.ts'
 import { baseTransform } from './presets.ts'
+import { loadWords } from './sound.ts'
 
-export type Panel = 'media' | 'text' | 'captions' | 'voice'
+export type Panel = 'media' | 'text' | 'captions' | 'voice' | 'words' | 'stickers'
 export interface Notice {
   text: string
   action?: { label: string; run: () => void }
@@ -42,10 +45,14 @@ interface State {
   picking: string | null
   /** Search for the object that is running now. */
   tracking: { clipId: string; jobId: string; progress: number } | null
+  /** The user is choosing an object to cut out. `mask` is what has been found, see server/object.ts. */
+  cutting: { clipId: string; at: number; clicks: Click[]; mask: string | null; busy: boolean } | null
+  /** Long work that covers the whole editor. */
+  work: { text: string; progress: number; stop: () => void } | null
 }
 
 export const useStore = create<State>(() => ({
-  project: null, media: [], selection: [], past: [], future: [], panel: 'media', tab: 'frame', zoom: 60, snapping: true, saved: true, notice: null, storageOpen: false, uploads: [], sheet: null, picking: null, tracking: null,
+  project: null, media: [], selection: [], past: [], future: [], panel: 'media', tab: 'frame', zoom: 60, snapping: true, saved: true, notice: null, storageOpen: false, uploads: [], sheet: null, picking: null, tracking: null, cutting: null, work: null,
 }))
 const get = useStore.getState
 const set = useStore.setState
@@ -159,7 +166,7 @@ export async function createProject(aspect: Project['aspect']) {
   const date = new Date(now).toLocaleDateString('ru', { day: 'numeric', month: 'long' })
   const project: Project = {
     id: uid(), name: `Ролик ${date}`, aspect, fps: 30, background: '#000000',
-    tracks: [newTrack('video'), newTrack('audio')], createdAt: now, updatedAt: now,
+    loud: true, tracks: [newTrack('video'), newTrack('audio')], createdAt: now, updatedAt: now,
   }
   await api.saveProject(project)
   location.hash = `#/p/${project.id}`
@@ -199,7 +206,7 @@ export async function leaveProject() {
 export async function closeProject() {
   await saveNow()
   stopTracking()
-  set({ project: null, picking: null, selection: [], past: [], future: [], saved: true })
+  set({ project: null, picking: null, cutting: null, selection: [], past: [], future: [], saved: true })
 }
 
 // Media
@@ -271,12 +278,8 @@ export async function derive(mediaId: string, kind: Derived) {
 /** Says the text and puts the recording on a sound track at the given moment. */
 export async function speak(text: string, voice: string, speed: number, start: number) {
   const { media } = await api.speak(text, voice, speed)
-  if (!mediaById(media.id)) set(s => ({ media: [...s.media, media] }))
-  await watchMedia()
-  while (mediaById(media.id)?.status === 'processing') await new Promise(r => setTimeout(r, 200))
-  const ready = mediaById(media.id)
-  if (ready?.status !== 'ready') throw new Error(ready?.error ?? 'Не удалось подготовить запись.')
-  const free = get().project?.tracks.find(t => t.kind === 'audio' && Math.abs(freeStart(t, start, ready.duration) - start) < 0.02)
+  const ready = await whenReady(media)
+  const free = get().project?.tracks.find(t => t.kind === 'audio' && !t.locked && Math.abs(freeStart(t, start, ready.duration) - start) < 0.02)
   addMedia(ready, { trackId: free?.id ?? null, start })
 }
 
@@ -333,14 +336,16 @@ export function takeLarger() {
     const copy = media.find(m => m.id === clip.larger!.mediaId)
     const done = copy?.status === 'ready' ? replaceFile(clip, copy.id, clip.larger!.from, copy.duration) : null
     if (done) {
-      next.set(clip.id, done)
+      // A cut out object needs no other cutting, and its camera path has come with it.
+      next.set(clip.id, clip.larger!.how === 'object' ? { ...done, cutout: undefined, key: undefined } : done)
       for (const kind of wantedParts(done)) void derive(done.mediaId, kind)
     } else if (copy?.status === 'ready') notify('Новая версия готова и лежит в медиатеке. Клип за это время стал длиннее, поэтому сам он не заменён.')
     else if (copy) notify(copy.error ?? 'Не удалось сделать новую версию.')
   }
   if (next.size) {
     edit(p => eachClip(p, c => next.get(c.id) ?? c))
-    notify([...next.keys()].every(id => settled.find(c => c.id === id)!.larger!.how === 'smooth') ? 'Плавная версия готова и стоит на таймлайне.' : 'Улучшенная версия готова и стоит на таймлайне.')
+    const how = settled.find(c => next.has(c.id))!.larger!.how
+    notify(how === 'smooth' ? 'Плавная версия готова и стоит на таймлайне.' : how === 'object' ? 'Предмет вырезан и стоит на таймлайне. Фон положите на дорожку ниже.' : 'Улучшенная версия готова и стоит на таймлайне.')
   }
   // Undo brings back the old file and must not start all this again.
   const ids = new Set(settled.map(c => c.id))
@@ -442,7 +447,10 @@ export const removeTrack = (id: string) => {
   edit(p => ({ ...p, tracks: p.tracks.filter(t => t.id !== id) }))
   prune()
 }
-export const toggleTrack = (id: string, key: 'muted' | 'hidden') => edit(p => updateTrack(p, id, t => ({ ...t, [key]: !t[key] })))
+export const toggleTrack = (id: string, key: 'muted' | 'hidden' | 'locked') => {
+  edit(p => updateTrack(p, id, t => ({ ...t, [key]: !t[key] })))
+  if (key === 'locked') set(s => ({ selection: s.selection.filter(c => !s.project!.tracks.some(t => t.locked && t.clips.some(x => x.id === c))) }))
+}
 
 export const trackKindFor = (kind: Media['kind']): Track['kind'] => (kind === 'audio' ? 'audio' : 'video')
 
@@ -455,7 +463,7 @@ export function addMedia(media: Media, place?: { trackId: string | null; start: 
   }
   const kind = trackKindFor(media.kind)
   edit(p => {
-    let track = place ? p.tracks.find(t => t.id === place.trackId && t.kind === kind) : p.tracks.findLast(t => t.kind === kind)
+    let track = place ? p.tracks.find(t => t.id === place.trackId && t.kind === kind && !t.locked) : p.tracks.findLast(t => t.kind === kind && !t.locked)
     if (!track) {
       track = newTrack(kind)
       p = insertTrack(p, track)
@@ -473,7 +481,7 @@ export function addText(style: TextStyle, text: string) {
     fadeIn: 0, fadeOut: 0, transform: baseTransform(),
   }
   edit(p => {
-    const free = p.tracks.find(t => t.kind === 'text' && !t.captions && freeStart(t, clip.start, clip.duration) === clip.start)
+    const free = p.tracks.find(t => t.kind === 'text' && !t.captions && !t.locked && freeStart(t, clip.start, clip.duration) === clip.start)
     if (free) return updateTrack(p, free.id, t => ({ ...t, clips: sortClips([...t.clips, clip]) }))
     return insertTrack(p, newTrack('text', { clips: [clip] }))
   })
@@ -490,7 +498,7 @@ export function moveClips(ids: string[], delta: number, trackId?: string | null)
       if (!found) return p
       const { track, clip } = found
       let target = trackId === undefined ? track : p.tracks.find(t => t.id === trackId)
-      if (!target || target.kind !== track.kind) {
+      if (!target || target.kind !== track.kind || target.locked) {
         target = newTrack(track.kind, track.captions ? { captions: true, name: track.name } : {})
         p = insertTrack(p, target)
       }
@@ -518,7 +526,7 @@ export function splitAtPlayhead() {
   const { project, selection } = get()
   if (!project) return
   const t = snapToFrame(player.time, project.fps)
-  const under = project.tracks.flatMap(track => track.clips).filter(c => t > c.start && t < clipEnd(c))
+  const under = project.tracks.flatMap(track => (track.locked ? [] : track.clips)).filter(c => t > c.start && t < clipEnd(c))
   const chosen = under.filter(c => selection.includes(c.id))
   // With nothing chosen the cut goes to the top picture, and to the sound only where there is no picture.
   const media = under.filter((c): c is MediaClip => c.type === 'media')
@@ -609,3 +617,311 @@ export function placeCaptions(words: Word[], perCaption: number, style: TextStyl
 
 export const duration = () => (get().project ? projectDuration(get().project!) : 0)
 if (import.meta.env.DEV || location.search.includes('debug')) Object.assign(window, { skleyka: { useStore, player } })
+
+// Copying. The copy lies in the storage of the browser, so it can be put into another project.
+const CLIPBOARD = 'splyka-clipboard'
+interface Copied {
+  clip: Clip
+  trackId: string
+  kind: Track['kind']
+}
+const readCopied = (): Copied[] => {
+  try {
+    return JSON.parse(localStorage.getItem(CLIPBOARD) ?? '[]')
+  } catch {
+    return []
+  }
+}
+
+export function copySelected() {
+  const { project, selection } = get()
+  const list = project?.tracks.flatMap(t => t.clips.filter(c => selection.includes(c.id)).map((clip): Copied => ({ clip, trackId: t.id, kind: t.kind }))) ?? []
+  if (!list.length) return
+  localStorage.setItem(CLIPBOARD, JSON.stringify(list))
+  notify(list.length === 1 ? 'Клип скопирован. Ctrl+V вставит его под курсор.' : `Скопировано клипов: ${list.length}. Ctrl+V вставит их под курсор.`)
+}
+export function cutSelected() {
+  if (!get().selection.length) return
+  copySelected()
+  removeSelected(false)
+}
+
+export function paste() {
+  const copied = readCopied()
+  const { project } = get()
+  if (!project || !copied.length) return
+  const usable = copied.filter(({ clip }) => clip.type !== 'media' || mediaById(clip.mediaId))
+  if (!usable.length) return notify('Файлов этих клипов больше нет в медиатеке.')
+  const at = snapToFrame(player.time, project.fps)
+  const first = Math.min(...usable.map(c => c.clip.start))
+  const added: string[] = []
+  edit(p => {
+    for (const id of new Set(usable.map(c => c.trackId))) {
+      const group = usable.filter(c => c.trackId === id)
+      const clips = group.map(({ clip }) => {
+        const copy = { ...clip, id: uid(), start: at + clip.start - first, ...(clip.type === 'media' ? { larger: undefined } : {}) } as Clip
+        added.push(copy.id)
+        return copy
+      })
+      const fits = (t: Track) => t.kind === group[0].kind && !t.captions && !t.locked && clips.every(c => Math.abs(freeStart(t, c.start, c.duration) - c.start) < 1e-3)
+      const target = p.tracks.find(t => t.id === id && fits(t)) ?? p.tracks.find(fits)
+      p = target ? updateTrack(p, target.id, t => ({ ...t, clips: sortClips([...t.clips, ...clips]) })) : insertTrack(p, newTrack(group[0].kind, { clips: sortClips(clips) }))
+    }
+    return p
+  })
+  set({ selection: added })
+}
+
+/** Gives the selected clips the look of the copied one: colour, effects, place and the style of a text. */
+export function pasteLook() {
+  const from = readCopied()[0]?.clip
+  const { selection } = get()
+  if (!from || !selection.length) return
+  const change = (c: Clip): Clip => {
+    if (c.type === 'text' && from.type === 'text') return { ...c, style: from.style, transform: from.transform }
+    if (c.type !== 'media' || from.type !== 'media') return c
+    if (c.kind === 'audio' || from.kind === 'audio') return { ...c, volume: from.volume, voice: from.voice, duck: from.duck, fadeIn: from.fadeIn, fadeOut: from.fadeOut }
+    return { ...c, transform: from.transform, fit: from.fit, flipX: from.flipX, crop: from.crop, mask: from.mask, color: from.color, lut: from.lut, effect: from.effect, key: from.key, fadeIn: from.fadeIn, fadeOut: from.fadeOut }
+  }
+  edit(p => selection.reduce((next, id) => siblings(next, id, change), p))
+}
+
+// Markers
+export function toggleMarker() {
+  const { project } = get()
+  if (!project) return
+  const t = snapToFrame(player.time, project.fps)
+  const near = project.markers?.find(m => Math.abs(m - t) < 0.6 / project.fps)
+  edit(p => ({ ...p, markers: near === undefined ? [...(p.markers ?? []), t].sort((a, b) => a - b) : p.markers!.filter(m => m !== near) }))
+}
+export const removeMarker = (t: number) => edit(p => ({ ...p, markers: p.markers?.filter(m => m !== t) }))
+export const clearMarkers = () => edit(p => ({ ...p, markers: undefined }))
+
+/** Moments of the timeline where the music of a clip has beats. */
+export async function beatTimes(clip: MediaClip) {
+  const { beats } = await api.beats(clip.mediaId)
+  return beats.filter(b => b >= clip.offset && b <= sourceEnd(clip)).map(b => clip.start + timeBetween(clip, clip.offset, b))
+}
+/** Puts a marker on every beat, or on every second or fourth one. */
+export async function markBeats(clip: MediaClip, every: number) {
+  try {
+    const times = (await beatTimes(clip)).filter((_, i) => i % every === 0)
+    if (!times.length) return notify('Ритм не найден. Такое бывает у спокойной музыки без ударных.')
+    edit(p => ({ ...p, markers: [...(p.markers ?? []).filter(m => m < clip.start || m > clipEnd(clip)), ...times.map(t => snapToFrame(t, p.fps))].sort((a, b) => a - b) }))
+    notify(`Меток по ритму: ${times.length}. Клипы к ним прилипают.`)
+  } catch (error) {
+    report(error)
+  }
+}
+
+/** Moves the sound of a video into a clip of its own. */
+export function detachSound(clip: MediaClip) {
+  const { volume, ...rest } = clip.keys ?? {}
+  const sound: MediaClip = {
+    ...clip, id: uid(), kind: 'audio', transform: baseTransform(), keys: volume && { volume }, fit: 'contain', flipX: false, follow: undefined, cutout: undefined, crop: undefined, mask: undefined, color: undefined, lut: undefined,
+    effect: undefined, key: undefined, steady: undefined, tracking: undefined, cover: undefined, centred: undefined, larger: undefined, transition: undefined,
+  }
+  edit(p => {
+    p = updateClip(p, clip.id, c => ({ ...c, volume: 0, voice: undefined, keys: Object.keys(rest).length ? rest : undefined }) as Clip)
+    const free = p.tracks.find(t => t.kind === 'audio' && !t.locked && Math.abs(freeStart(t, sound.start, sound.duration) - sound.start) < 1e-3)
+    return free ? updateTrack(p, free.id, t => ({ ...t, clips: sortClips([...t.clips, sound]) })) : insertTrack(p, newTrack('audio', { clips: [sound] }))
+  })
+  set({ selection: [sound.id] })
+}
+
+// Editing by text
+
+/** Writes down what is said in a file. Resolves to false when it did not work out. */
+export async function writeDown(mediaId: string, language: string, onProgress: (share: number, stage: string) => void, signal: AbortSignal) {
+  const media = mediaById(mediaId)!
+  const whole: MediaClip = { id: 'whole', type: 'media', kind: 'audio', mediaId, start: 0, duration: media.duration, offset: 0, speed: 1, volume: 1, fit: 'contain', flipX: false, fadeIn: 0, fadeOut: 0, transform: baseTransform() }
+  let job = await api.transcribe([whole], language, mediaId)
+  signal.addEventListener('abort', () => void api.cancelTranscribe(job.id).catch(() => {}))
+  while (job.status === 'running') {
+    await new Promise(r => setTimeout(r, 400))
+    job = await api.transcribeJob(job.id)
+    onProgress(job.progress, job.stage)
+  }
+  if (signal.aborted) return false
+  if (job.status === 'error') throw Object.assign(new Error(job.error), { need: job.need })
+  set(s => ({ media: s.media.map(m => (m.id === mediaId ? { ...m, spoken: true } : m)) }))
+  await loadWords(get().media, mediaId)
+  return true
+}
+
+/** Takes stretches out of the project and closes the gaps. */
+export function cutTimes(trackId: string, ranges: Range[], closer: boolean) {
+  const total = projectDuration(get().project!)
+  edit(p => {
+    const next = cutRanges(p, trackId, ranges)
+    return closer ? updateTrack(next, trackId, t => punchIn(t)) : next
+  })
+  prune()
+  const gone = total - projectDuration(get().project!)
+  if (gone > 0.01) notify(`Вырезано ${gone < 10 ? gone.toFixed(1).replace('.', ',') : Math.round(gone)} с.`, { label: 'Вернуть', run: undo })
+}
+
+// Photos
+
+/** Puts photos on the timeline, after what is already there. */
+export async function buildShow(photos: Photo[], song: Media | null, options: Omit<ShowOptions, 'start' | 'fps' | 'frame' | 'beats'> & { onBeat: boolean }) {
+  const { project } = get()
+  if (!project) return
+  const track = project.tracks.findLast(t => t.kind === 'video' && !t.locked)
+  const start = Math.max(0, ...(track?.clips.map(clipEnd) ?? []))
+  const beats = song && options.onBeat ? (await api.beats(song.id)).beats.map(b => b + start) : undefined
+  const size = frameSize(project.aspect, 1080)
+  const clips = photoShow(photos, { ...options, start, fps: project.fps, frame: size.width / size.height, beats })
+  const end = clipEnd(clips.at(-1)!)
+  edit(p => {
+    let video = p.tracks.findLast(t => t.kind === 'video' && !t.locked)
+    if (!video) p = insertTrack(p, (video = newTrack('video')))
+    p = updateTrack(p, video.id, t => ({ ...t, clips: sortClips([...t.clips, ...clips]) }))
+    // Photos shown whole leave empty sides.
+    if (clips.some(c => c.fit === 'contain')) p = { ...p, backdrop: 'blur' }
+    if (!song) return p
+    const sound: MediaClip = {
+      id: uid(), type: 'media', kind: 'audio', mediaId: song.id, start, duration: Math.min(song.duration, end - start), offset: 0, speed: 1, volume: 1, fit: 'contain', flipX: false,
+      fadeIn: 0, fadeOut: Math.min(2, (end - start) / 4), transform: baseTransform(),
+    }
+    const free = p.tracks.find(t => t.kind === 'audio' && !t.locked && Math.abs(freeStart(t, start, sound.duration) - start) < 1e-3)
+    return free ? updateTrack(p, free.id, t => ({ ...t, clips: sortClips([...t.clips, sound]) })) : insertTrack(p, newTrack('audio', { clips: [sound] }))
+  })
+  set({ selection: [] })
+  player.seek(start)
+  if (song && end - start > song.duration + 0.5) notify('Музыка короче ролика: в конце её не хватит.')
+}
+
+// A version for a frame of another shape
+
+const plainPlace = (c: MediaClip) => !c.follow && !c.keys?.x && !c.keys?.y && !c.keys?.scale && !c.transform.x && !c.transform.y && !c.transform.rotation && c.transform.scale <= 1.3
+/** Copies the project into a frame of another shape and keeps people inside the frame. */
+export async function reframe(aspect: Project['aspect'], label: string) {
+  await saveNow()
+  const { project, media } = get()
+  if (!project) return
+  const size = frameSize(aspect, 1080)
+  const frame = size.width / size.height
+  const clips = project.tracks.filter(t => t.kind === 'video' && !t.hidden).flatMap(t => t.clips.filter((c): c is MediaClip => c.type === 'media' && plainPlace(c)))
+  const videos = clips.filter(c => c.kind === 'video' && !c.tracking)
+  const files = [...new Set(videos.map(c => c.mediaId))]
+  let stopped = false
+  let jobId = ''
+  const show = (progress: number) => set({ work: { text: 'Ищу людей в кадре', progress, stop: () => {
+    stopped = true
+    if (jobId) api.cancelTrack(jobId).catch(() => {})
+  } } })
+  const found = new Map<string, NonNullable<MediaClip['tracking']>>()
+  try {
+    show(0)
+    for (const [i, id] of files.entries()) {
+      const used = videos.filter(c => c.mediaId === id)
+      let job = await api.focus(id, Math.max(0, Math.min(...used.map(c => c.offset)) - 0.5), Math.max(...used.map(sourceEnd)) + 0.5, frame)
+      jobId = job.id
+      while (job.status === 'running' && !stopped) {
+        await new Promise(r => setTimeout(r, 300))
+        job = await api.trackJob(job.id)
+        show((i + job.progress) / files.length)
+      }
+      if (stopped) return
+      if (job.status === 'error') throw new Error(job.error)
+      found.set(id, job.result!)
+    }
+    const now = Date.now()
+    const shape = (c: Clip): Clip => {
+      if (c.type !== 'media' || !clips.some(x => x.id === c.id)) return c
+      const file = media.find(m => m.id === c.mediaId)
+      if (!file?.width) return c
+      if (c.kind === 'image') return { ...c, fit: Math.max(file.width / file.height / frame, (frame * file.height) / file.width) > 1.9 ? 'contain' : 'cover' }
+      if (c.tracking) return { ...c, fit: 'cover', centred: true }
+      const path = found.get(c.mediaId)
+      if (!path) return c
+      // Where nobody is in the frame, the whole picture is shown on a blurred background.
+      const boxes = path.boxes.length / 4
+      return path.lost > boxes * path.step * 0.6 ? { ...c, fit: 'contain' } : { ...c, fit: 'cover', centred: true, tracking: path }
+    }
+    const next: Project = { ...project, id: uid(), name: `${project.name}, ${label}`, aspect, backdrop: 'blur', createdAt: now, updatedAt: now, tracks: project.tracks.map(t => ({ ...t, clips: t.clips.map(shape) })) }
+    await api.saveProject(next)
+    location.hash = `#/p/${next.id}`
+    notify(`Готово: это копия «${next.name}». Исходный проект не изменился.`)
+  } catch (error) {
+    report(error)
+  } finally {
+    set({ work: null })
+  }
+}
+
+// Cutting out an object
+
+export const startCutting = (clip: MediaClip) => {
+  if (player.playing) player.pause()
+  const half = 0.5 / (mediaById(clip.mediaId)?.fps || 30)
+  set({ selection: [clip.id], picking: null, sheet: null, cutting: { clipId: clip.id, at: clip.kind === 'image' ? 0 : Math.max(0, sourceTime(clip, clip.start + clipTime(clip)) - half), clicks: [], mask: null, busy: false } })
+}
+/** Looks for the object again after every click. */
+export async function setClicks(clicks: Click[]) {
+  const { cutting } = get()
+  const found = cutting && findClip(get().project!, cutting.clipId)
+  if (!cutting || found?.clip.type !== 'media') return
+  set({ cutting: { ...cutting, clicks, busy: clicks.length > 0, mask: clicks.length ? cutting.mask : null } })
+  if (!clicks.length) return
+  try {
+    const { mask } = await api.lookAtObject(found.clip.mediaId, cutting.at, clicks)
+    // A newer click has its own answer on the way.
+    if (get().cutting?.clicks === clicks) set({ cutting: { ...get().cutting!, mask, busy: false } })
+  } catch (error) {
+    if (get().cutting?.clicks === clicks) set({ cutting: { ...get().cutting!, busy: false } })
+    report(error)
+  }
+}
+export async function cutObject() {
+  const { cutting, project } = get()
+  const clip = cutting && findClip(project!, cutting.clipId)?.clip
+  if (!cutting || clip?.type !== 'media') return
+  set({ cutting: null })
+  try {
+    const still = clip.kind === 'image'
+    const from = still ? 0 : Math.max(0, clip.offset - 0.2)
+    const media = await api.cutObject(clip.mediaId, from, still ? 0 : sourceEnd(clip) + 0.2, cutting.at, cutting.clicks)
+    set(s => ({ media: [...s.media, media] }))
+    amend(p => updateClip(p, clip.id, c => ({ ...c, larger: { mediaId: media.id, from, how: 'object' } }) as Clip))
+    void watchMedia()
+  } catch (error) {
+    report(error)
+  }
+}
+
+/** Waits until a file that has just been added can be used. */
+async function whenReady(media: Media) {
+  if (!mediaById(media.id)) set(s => ({ media: [...s.media, media] }))
+  void watchMedia()
+  while (mediaById(media.id)?.status === 'processing') await new Promise(r => setTimeout(r, 150))
+  const ready = mediaById(media.id)
+  if (ready?.status !== 'ready') throw new Error(ready?.error ?? 'Не удалось подготовить файл.')
+  return ready
+}
+
+/** Puts a sticker over the picture at the playhead. */
+export async function addSticker(file: File) {
+  const at = player.time
+  const media = await whenReady((await api.importMedia(file, () => {})).media)
+  const clip: MediaClip = {
+    id: uid(), type: 'media', kind: 'image', mediaId: media.id, start: snapToFrame(at, get().project!.fps), duration: 3, offset: 0, speed: 1, volume: 1, fit: 'contain', flipX: false,
+    fadeIn: 0.2, fadeOut: 0.2, transform: { ...baseTransform(), scale: 0.4 },
+  }
+  edit(p => {
+    // Any picture track above the main one that has room here.
+    const main = p.tracks.findLast(t => t.kind === 'video')
+    const free = p.tracks.find(t => t.kind === 'video' && t !== main && !t.locked && Math.abs(freeStart(t, clip.start, clip.duration) - clip.start) < 1e-3)
+    return free ? updateTrack(p, free.id, t => ({ ...t, clips: sortClips([...t.clips, clip]) })) : insertTrack(p, newTrack('video', { clips: [clip] }))
+  })
+  set({ selection: [clip.id], tab: 'frame', sheet: null })
+  if (!player.playing) player.seek(clip.start + 0.3)
+}
+
+/** Puts a recording from the microphone where it was begun. */
+export async function placeRecording(file: File, start: number) {
+  const ready = await whenReady((await api.importMedia(file, () => {})).media)
+  const free = get().project?.tracks.find(t => t.kind === 'audio' && !t.locked && Math.abs(freeStart(t, start, ready.duration) - start) < 0.02)
+  addMedia(ready, { trackId: free?.id ?? null, start })
+}

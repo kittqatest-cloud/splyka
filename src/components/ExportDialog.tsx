@@ -5,8 +5,8 @@ import { onPhone } from '../device.ts'
 import { bitrate, exportProject, supported, type ExportOptions } from '../engine/exporter.ts'
 import { player } from '../engine/player.ts'
 import { isWaiting } from '../parts.ts'
-import { report, saveNow, useStore } from '../store.ts'
-import { clock, megabytes, Segmented, Select } from './fields.tsx'
+import { report, saveNow, setProject, useStore } from '../store.ts'
+import { clock, megabytes, Check, Segmented, Select } from './fields.tsx'
 
 type Result = Awaited<ReturnType<typeof exportProject>>
 
@@ -105,6 +105,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
           <Segmented label="Кадров в секунду" value={options.fps} onChange={fps => change({ fps })} options={[[24, '24'], [25, '25'], [30, '30'], [50, '50'], [60, '60']]} />
           <Segmented label="Качество" value={options.quality} onChange={quality => change({ quality })} options={[['small', 'Меньше файл'], ['good', 'Хорошее'], ['best', 'Максимум']]} />
           <Select label="Кодек" value={options.codec} onChange={codec => change({ codec })} options={[['avc', 'H.264, открывается везде'], ['hevc', 'HEVC, файл меньше']]} />
+          <Check label="Громкость как в соцсетях" value={!!project.loud} onChange={loud => setProject({ loud })} />
           <p className="summary">{size.width}×{size.height}, {clock(seconds)}, примерно {megabytes((bitrate(size, options) + 256000) / 8 * seconds)}. Без водяного знака.</p>
           {ok === false && <p className="error">Этот браузер не умеет кодировать такой размер выбранным кодеком. Возьмите H.264 или меньшее разрешение.</p>}
           {waiting && <p className="error">Клип ещё обрабатывается: удаление фона или очистка звука не закончены. Экспорт откроется, когда всё будет готово.</p>}

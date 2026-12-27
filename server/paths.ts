@@ -21,8 +21,9 @@ export const paths = {
   media: join(data, 'media'),
   projects: join(data, 'projects'),
   exports: process.env.SPLYKA_EXPORTS ?? join(data, 'exports'),
+  luts: join(data, 'luts'),
   temp: join(data, 'temp'),
   trash: join(data, 'trash'),
 }
 
-for (const dir of [paths.media, paths.projects, paths.exports, paths.temp, paths.trash]) mkdirSync(dir, { recursive: true })
+for (const dir of [paths.media, paths.projects, paths.exports, paths.luts, paths.temp, paths.trash]) mkdirSync(dir, { recursive: true })
