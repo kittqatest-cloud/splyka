@@ -7,6 +7,7 @@ import { ffmpeg } from './ffmpeg.ts'
 import { derivedFile, getMedia, makeMedia, mediaDir, saveMedia } from './media.ts'
 import { findMotion } from './motion.ts'
 import { copyMotion, copyWords } from './notes.ts'
+import { say } from './say.ts'
 
 const FAILED: Record<Derived, string> = {
   cutout: 'Не удалось убрать фон. Подробности в журнале Splyka.',
@@ -119,7 +120,7 @@ export const LARGEST = 3840
 
 /** Makes a changed copy of a file. The copy is a library file of its own. */
 function copyOf(source: Media, from: number, name: string, file: string, about: Parameters<typeof makeMedia>[2], script: string, args: (target: string) => string[]) {
-  return makeMedia(name, file, about, async (target, copy) => {
+  return makeMedia(name, file, { ...about, origin: { id: source.id, from: source.kind === 'image' ? 0 : from } }, async (target, copy) => {
     await copyWords(source, copy, from)
     if (about.alpha) await copyMotion(source, copy, from)
     const job: { child?: ChildProcess; cancelled: boolean } = { cancelled: false }
@@ -139,7 +140,7 @@ function copyOf(source: Media, from: number, name: string, file: string, about: 
 export function smooth(media: Media, plan: { from: number; to: number; fps: number; slow: [number, number][] }) {
   const { from, to, fps, slow } = plan
   const about = { kind: media.kind, width: media.width, height: media.height, duration: to - from, hasAudio: media.hasAudio }
-  return copyOf(media, from, media.name.replace(/(\.[^.]*)?$/, ', плавно.mp4'), 'source.mp4', about, 'between-worker.ts',
+  return copyOf(media, from, media.name.replace(/(\.[^.]*)?$/, say(', плавно.mp4', ', smooth.mp4')), 'source.mp4', about, 'between-worker.ts',
     target => [join(mediaDir(media.id), media.file), target, String(media.width), String(media.height), String(media.fps), String(fps), String(from), String(to - from), JSON.stringify(slow)])
 }
 
@@ -160,6 +161,6 @@ export function enlarge(media: Media, from: number, to: number, side: number, fp
 export function cutObject(media: Media, from: number, to: number, at: number, clicks: object[]) {
   const still = media.kind === 'image'
   const about = { kind: media.kind, width: media.width, height: media.height, duration: still ? 5 : to - from, hasAudio: media.hasAudio && !still, alpha: true }
-  return copyOf(media, from, media.name.replace(/(\.[^.]*)?$/, `, вырезано.${still ? 'png' : 'webm'}`), still ? 'source.png' : 'source.webm', about, 'object-worker.ts',
+  return copyOf(media, from, media.name.replace(/(\.[^.]*)?$/, `${say(', вырезано', ', cut out')}.${still ? 'png' : 'webm'}`), still ? 'source.png' : 'source.webm', about, 'object-worker.ts',
     target => [join(mediaDir(media.id), media.file), target, media.kind, String(media.width), String(media.height), String(media.fps), String(from), String(to - from), String(at), JSON.stringify(clicks), about.hasAudio ? '1' : '0'])
 }

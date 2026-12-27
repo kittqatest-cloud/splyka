@@ -106,7 +106,7 @@ export const importPath = (path: string) => add(basename(path), async target => 
 })
 
 /** Adds a file that the editor makes itself. It is in the library at once and fills up in the background. */
-export async function makeMedia(name: string, file: string, about: Pick<Media, 'kind' | 'width' | 'height' | 'duration' | 'hasAudio' | 'alpha'>, make: (target: string, media: Media) => Promise<void>) {
+export async function makeMedia(name: string, file: string, about: Pick<Media, 'kind' | 'width' | 'height' | 'duration' | 'hasAudio' | 'alpha' | 'origin'>, make: (target: string, media: Media) => Promise<void>) {
   const id = randomUUID().slice(0, 8)
   const media: Media = { id, name, file, status: 'processing', progress: 0, fps: 0, ...about }
   await mkdir(mediaDir(id), { recursive: true })

@@ -8,6 +8,7 @@ import { detachSound, markBeats, report, setClip, startCutting, useStore } from 
 import { Check, Color, Section, Segmented, Select, Slider } from './fields.tsx'
 import { Icon } from './Icon.tsx'
 import { CopyJob, lasts } from './Smart.tsx'
+import { tr } from '../lang.ts'
 
 const NONE: Crop = { left: 0, top: 0, right: 0, bottom: 0 }
 const SHAPES: [string, number][] = [['16:9', 16 / 9], ['9:16', 9 / 16], ['1:1', 1], ['4:5', 4 / 5]]
@@ -25,15 +26,15 @@ export function CropSettings({ clip, media }: { clip: MediaClip; media: Media })
     save({ left: x, right: x, top: y, bottom: y }, 'shape')
   }
   return (
-    <Section title="Обрезка кадра" folded active={!!clip.crop}>
+    <Section title={tr('Обрезка кадра')} folded active={!!clip.crop}>
       <div className="chips">
-        <button type="button" aria-pressed={!clip.crop} onClick={() => save(NONE, 'shape')}>Весь кадр</button>
+        <button type="button" aria-pressed={!clip.crop} onClick={() => save(NONE, 'shape')}>{tr('Весь кадр')}</button>
         {SHAPES.map(([name, ratio]) => <button type="button" key={name} onClick={() => shape(ratio)}>{name}</button>)}
       </div>
-      {side('left', 'Слева')}
-      {side('right', 'Справа')}
-      {side('top', 'Сверху')}
-      {side('bottom', 'Снизу')}
+      {side('left', tr('Слева'))}
+      {side('right', tr('Справа'))}
+      {side('top', tr('Сверху'))}
+      {side('bottom', tr('Снизу'))}
     </Section>
   )
 }
@@ -43,14 +44,14 @@ export function ObjectSettings({ clip, media }: { clip: MediaClip; media: Media 
   const seconds = clip.kind === 'image' ? 0 : sourceEnd(clip) - clip.offset
   const working = clip.larger?.how === 'object'
   return (
-    <Section title="Вырезать предмет" folded active={working || !!media.alpha}>
-      {working ? <CopyJob clip={clip} doing="Вырезаю" ready="Поставить вырезанный предмет" /> : clip.larger ? <p className="hint">Станет доступно, когда закончится другая обработка.</p> : cutting ? <p className="hint">Щёлкайте по предмету прямо на кадре.</p> : (
+    <Section title={tr('Вырезать предмет')} folded active={working || !!media.alpha}>
+      {working ? <CopyJob clip={clip} doing={tr('Вырезаю')} ready={tr('Поставить вырезанный предмет')} /> : clip.larger ? <p className="hint">{tr('Станет доступно, когда закончится другая обработка.')}</p> : cutting ? <p className="hint">{tr('Щёлкайте по предмету прямо на кадре.')}</p> : (
         <>
           <button type="button" className="wide" onClick={() => {
             if (player.time < clip.start || player.time > clipEnd(clip) - 0.04) player.seek(clip.start + Math.min(0.5, clip.duration / 2))
             startCutting(clip)
-          }}>Выбрать предмет на кадре</button>
-          <p className="hint">Щёлкните по машине, собаке или любой вещи, и она останется без фона. {seconds ? `Этот клип займёт ${lasts(15 + seconds * 15)}, монтировать в это время можно.` : ''}</p>
+          }}>{tr('Выбрать предмет на кадре')}</button>
+          <p className="hint">{tr('Щёлкните по машине, собаке или любой вещи, и она останется без фона.')} {seconds ? tr('Этот клип займёт {0}, монтировать в это время можно.', lasts(15 + seconds * 15)) : ''}</p>
         </>
       )}
     </Section>
@@ -86,17 +87,17 @@ export function KeySettings({ clip }: { clip: MediaClip }) {
   const set = (change: Partial<NonNullable<typeof key>>) => setClip(clip.id, { key: { ...key!, ...change } }, Object.keys(change).join())
   const Dropper = (window as { EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> } }).EyeDropper
   return (
-    <Section title="Зелёный фон" folded active={!!key}>
-      <Check label="Сделать цвет прозрачным" value={!!key} onChange={on => setClip(clip.id, { key: on ? { color: screenColour(clip), range: 0.3, soft: 0.2 } : undefined })} />
+    <Section title={tr('Зелёный фон')} folded active={!!key}>
+      <Check label={tr('Сделать цвет прозрачным')} value={!!key} onChange={on => setClip(clip.id, { key: on ? { color: screenColour(clip), range: 0.3, soft: 0.2 } : undefined })} />
       {key && (
         <>
-          <Color label="Цвет фона" value={key.color} onChange={color => set({ color })} />
-          {Dropper && <button type="button" className="quiet" onClick={() => new Dropper().open().then(c => set({ color: c.sRGBHex }), () => {})}>Взять цвет с кадра</button>}
-          <Slider label="Сила" unit="%" factor={100} min={0} max={100} value={key.range} onChange={range => set({ range })} />
-          <Slider label="Мягкий край" unit="%" factor={100} min={0} max={100} value={key.soft} onChange={soft => set({ soft })} />
+          <Color label={tr('Цвет фона')} value={key.color} onChange={color => set({ color })} />
+          {Dropper && <button type="button" className="quiet" onClick={() => new Dropper().open().then(c => set({ color: c.sRGBHex }), () => {})}>{tr('Взять цвет с кадра')}</button>}
+          <Slider label={tr('Сила')} unit="%" factor={100} min={0} max={100} value={key.range} onChange={range => set({ range })} />
+          <Slider label={tr('Мягкий край')} unit="%" factor={100} min={0} max={100} value={key.soft} onChange={soft => set({ soft })} />
         </>
       )}
-      <p className="hint">{key ? 'Если фон виден пятнами, добавьте силы. Если пропадает сам человек, убавьте.' : 'Для съёмки на зелёном или синем полотне. Цвет найдётся сам.'}</p>
+      <p className="hint">{key ? tr('Если фон виден пятнами, добавьте силы. Если пропадает сам человек, убавьте.') : tr('Для съёмки на зелёном или синем полотне. Цвет найдётся сам.')}</p>
     </Section>
   )
 }
@@ -112,15 +113,15 @@ export function LutSettings({ clip }: { clip: MediaClip }) {
     setClip(clip.id, { lut: found && { id: found.id, name: found.name, strength: lut?.strength ?? 1 } as Lut })
   }
   return (
-    <Section title="Фильтр LUT" folded active={!!lut}>
-      <Select label="Фильтр" value={lut?.id ?? ''} onChange={choose} options={[['', 'Нет'], ...known.map((l): [string, string] => [l.id, l.name])]} />
-      {lut && <Slider label="Сила" unit="%" factor={100} min={0} max={100} value={lut.strength} onChange={strength => setClip(clip.id, { lut: { ...lut, strength } }, 'strength')} />}
-      <button type="button" className="quiet" onClick={() => input.current!.click()}>Добавить файл .cube</button>
+    <Section title={tr('Фильтр LUT')} folded active={!!lut}>
+      <Select label={tr('Фильтр')} value={lut?.id ?? ''} onChange={choose} options={[['', tr('Нет')], ...known.map((l): [string, string] => [l.id, l.name])]} />
+      {lut && <Slider label={tr('Сила')} unit="%" factor={100} min={0} max={100} value={lut.strength} onChange={strength => setClip(clip.id, { lut: { ...lut, strength } }, 'strength')} />}
+      <button type="button" className="quiet" onClick={() => input.current!.click()}>{tr('Добавить файл .cube')}</button>
       {lut && <button type="button" className="quiet" onClick={() => {
         setClip(clip.id, { lut: undefined })
         setList(l => l.filter(x => x.id !== lut.id))
         void api.removeLut(lut.id).catch(report)
-      }}>Удалить этот фильтр</button>}
+      }}>{tr('Удалить этот фильтр')}</button>}
       <input ref={input} type="file" hidden accept=".cube" onChange={e => {
         const file = e.target.files?.[0]
         e.target.value = ''
@@ -129,22 +130,22 @@ export function LutSettings({ clip }: { clip: MediaClip }) {
           setClip(clip.id, { lut: { ...added, strength: 1 } })
         }).catch(report)
       }} />
-      {!list.length && <p className="hint">Готовые цветовые фильтры для видео. Такие файлы продаются и раздаются бесплатно на многих сайтах.</p>}
+      {!list.length && <p className="hint">{tr('Готовые цветовые фильтры для видео. Такие файлы продаются и раздаются бесплатно на многих сайтах.')}</p>}
     </Section>
   )
 }
 
-const EFFECTS: [EffectKind | 'none', string][] = [['none', 'Нет'], ['grain', 'Зерно'], ['vhs', 'Кассета'], ['glitch', 'Сбой'], ['split', 'Цветной сдвиг'], ['shake', 'Тряска'], ['blur', 'Размытие'], ['pixels', 'Пиксели']]
+const EFFECTS: [EffectKind | 'none', string][] = [['none', tr('Нет')], ['grain', tr('Зерно')], ['vhs', tr('Кассета')], ['glitch', tr('Сбой')], ['split', tr('Цветной сдвиг')], ['shake', tr('Тряска')], ['blur', tr('Размытие')], ['pixels', tr('Пиксели')]]
 
 export function EffectSettings({ clip }: { clip: MediaClip }) {
   const effect = clip.effect
   return (
-    <Section title="Эффект" folded active={!!effect}>
+    <Section title={tr('Эффект')} folded active={!!effect}>
       <div className="chips">
         {EFFECTS.map(([kind, name]) => <button type="button" key={kind} aria-pressed={(effect?.kind ?? 'none') === kind} onClick={() => setClip(clip.id, { effect: kind === 'none' ? undefined : { kind, amount: effect?.amount ?? 0.5 } })}>{name}</button>)}
       </div>
-      {effect && <Slider label="Сила" unit="%" factor={100} min={0} max={100} value={effect.amount} onChange={amount => setClip(clip.id, { effect: { ...effect, amount } }, 'amount')} />}
-      {effect && <p className="hint">Чтобы эффект был только в одном месте, разрежьте клип и включите его на нужном куске.</p>}
+      {effect && <Slider label={tr('Сила')} unit="%" factor={100} min={0} max={100} value={effect.amount} onChange={amount => setClip(clip.id, { effect: { ...effect, amount } }, 'amount')} />}
+      {effect && <p className="hint">{tr('Чтобы эффект был только в одном месте, разрежьте клип и включите его на нужном куске.')}</p>}
     </Section>
   )
 }
@@ -155,21 +156,21 @@ export function MusicSettings({ clip }: { clip: MediaClip }) {
   const [busy, setBusy] = useState(false)
   return (
     <>
-      <Section title="Музыка под речь" active={clip.duck !== undefined}>
-        <Check label="Приглушать, когда говорят" value={clip.duck !== undefined} onChange={on => setClip(clip.id, { duck: on ? 0.2 : undefined })} />
-        {clip.duck !== undefined && <Slider label="Оставить" unit="%" factor={100} min={0} max={90} value={clip.duck} onChange={duck => setClip(clip.id, { duck }, 'duck')} />}
-        <p className="hint">Музыка сама становится тише под голос на других дорожках и возвращается в паузах. Точнее всего это работает, когда речь распознана в разделе «По тексту».</p>
+      <Section title={tr('Музыка под речь')} active={clip.duck !== undefined}>
+        <Check label={tr('Приглушать, когда говорят')} value={clip.duck !== undefined} onChange={on => setClip(clip.id, { duck: on ? 0.2 : undefined })} />
+        {clip.duck !== undefined && <Slider label={tr('Оставить')} unit="%" factor={100} min={0} max={90} value={clip.duck} onChange={duck => setClip(clip.id, { duck }, 'duck')} />}
+        <p className="hint">{tr('Музыка сама становится тише под голос на других дорожках и возвращается в паузах. Точнее всего это работает, когда речь распознана в разделе «По тексту».')}</p>
       </Section>
-      <Section title="Ритм" folded>
-        <Segmented label="Метка на каждый" value={every} onChange={setEvery} options={[[1, '1-й'], [2, '2-й'], [4, '4-й']]} />
+      <Section title={tr('Ритм')} folded>
+        <Segmented label={tr('Метка на каждый')} value={every} onChange={setEvery} options={[[1, tr('1-й')], [2, tr('2-й')], [4, tr('4-й')]]} />
         <button type="button" className="wide" disabled={busy} onClick={() => {
           setBusy(true)
           void markBeats(clip, every).finally(() => setBusy(false))
-        }}>{busy ? 'Слушаю…' : 'Расставить метки по ритму'}</button>
-        <p className="hint">Клипы прилипают к меткам, и склейки попадают в удар.</p>
+        }}>{busy ? tr('Слушаю…') : tr('Расставить метки по ритму')}</button>
+        <p className="hint">{tr('Клипы прилипают к меткам, и склейки попадают в удар.')}</p>
       </Section>
     </>
   )
 }
 
-export const DetachButton = ({ clip }: { clip: MediaClip }) => <button type="button" className="quiet" onClick={() => detachSound(clip)}><Icon name="detach" size={16} />Отделить звук от видео</button>
+export const DetachButton = ({ clip }: { clip: MediaClip }) => <button type="button" className="quiet" onClick={() => detachSound(clip)}><Icon name="detach" size={16} />{tr('Отделить звук от видео')}</button>

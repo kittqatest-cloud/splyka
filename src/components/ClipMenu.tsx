@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { player } from '../engine/player.ts'
 import { copySelected, cutSelected, detachSound, duplicateSelected, paste, pasteLook, removeSelected, splitAtPlayhead, useStore } from '../store.ts'
 import { Icon, type IconName } from './Icon.tsx'
+import { tr } from '../lang.ts'
 
 /** Opens on a right click on a clip. */
 export function ClipMenu({ x, y, onClose }: { x: number; y: number; onClose: () => void }) {
@@ -31,15 +32,15 @@ export function ClipMenu({ x, y, onClose }: { x: number; y: number; onClose: () 
     }
   }, [onClose])
   const items: [IconName, string, string, () => void, boolean?][] = [
-    ['split', 'Разрезать под курсором', 'S', splitAtPlayhead, !under],
-    ['copy', 'Копировать', 'Ctrl+C', copySelected],
-    ['split', 'Вырезать', 'Ctrl+X', cutSelected],
-    ['paste', 'Вставить под курсор', 'Ctrl+V', paste],
-    ['look', 'Вставить настройки', 'Ctrl+Shift+V', pasteLook],
-    ['copy', 'Дублировать', 'Ctrl+D', duplicateSelected],
-    ...(video ? [['detach', 'Отделить звук', '', () => detachSound(video)] as [IconName, string, string, () => void]] : []),
-    ['trash', 'Удалить', 'Delete', () => removeSelected(false)],
-    ['ripple', 'Удалить и сдвинуть', 'Shift+Delete', () => removeSelected(true)],
+    ['split', tr('Разрезать под курсором'), 'S', splitAtPlayhead, !under],
+    ['copy', tr('Копировать'), 'Ctrl+C', copySelected],
+    ['split', tr('Вырезать'), 'Ctrl+X', cutSelected],
+    ['paste', tr('Вставить под курсор'), 'Ctrl+V', paste],
+    ['look', tr('Вставить настройки'), 'Ctrl+Shift+V', pasteLook],
+    ['copy', tr('Дублировать'), 'Ctrl+D', duplicateSelected],
+    ...(video ? [['detach', tr('Отделить звук'), '', () => detachSound(video)] as [IconName, string, string, () => void]] : []),
+    ['trash', tr('Удалить'), 'Delete', () => removeSelected(false)],
+    ['ripple', tr('Удалить и сдвинуть'), 'Shift+Delete', () => removeSelected(true)],
   ]
   return (
     <div className="menu" role="menu" ref={menu} onContextMenu={e => e.preventDefault()} onKeyDown={e => {

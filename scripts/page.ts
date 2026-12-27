@@ -45,6 +45,7 @@ const pages: Record<'uk' | 'en' | 'ru', Page> = {
       ['Ролик із фото', 'Розставляє знімки під ритм музики, з рухом і переходами.'],
       ['Фон однією кнопкою', 'Вирізає людину з кадру без зеленого екрана.'],
       ['Будь-який предмет без фону', 'Клацніть по собаці, машині чи речі, і вона виріжеться з відео.'],
+      ['Напис за спиною', 'Титр стає позаду людини однією кнопкою.'],
       ['Стеження за об’єктом', 'Закриє обличчя мозаїкою, прикріпить напис або втримає в центрі.'],
       ['Рівна камера', 'Прибирає тремтіння, силу можна змінити будь-коли.'],
       ['Плавне сповільнення', 'Нейромережа малює кадри, яких бракує, також і за кривою швидкості.'],
@@ -54,11 +55,11 @@ const pages: Record<'uk' | 'en' | 'ru', Page> = {
       ['Краща якість', 'Збільшує відео та зображення до Full HD і 4K.'],
       ['Звичайний монтаж', 'Ключові кадри, маски, колір і LUT, зелений фон, ефекти, стікери, переходи, титри. Експорт до 4K.'],
     ],
-    looks: 'Який вигляд має', shot: 'Таймлайн, перегляд і налаштування кліпу в одному вікні. Інтерфейс поки що російською.', shotAlt: 'Вікно редактора: медіатека, перегляд, налаштування кліпу й таймлайн',
+    looks: 'Який вигляд має', shot: 'Таймлайн, перегляд і налаштування кліпу в одному вікні. Інтерфейс англійською або російською.', shotAlt: 'Вікно редактора: медіатека, перегляд, налаштування кліпу й таймлайн',
     run: 'Як запустити',
     download: 'Завантажити для Windows',
     start: ['Розпакуйте архів: правою кнопкою, «Видобути все».', 'Двічі клацніть <b>Splyka.cmd</b>. Якщо Windows попередить про невідомого видавця, виберіть «Докладніше», потім «Однаково запустити».', 'Splyka відкриється в окремому вікні й один раз запропонує завантажити FFmpeg, 119 МБ. Моделі для субтитрів, голосу та інших функцій завантажуються, коли ви вперше їх вмикаєте.'],
-    phone: ['Монтаж із телефона', 'На головному екрані Splyka натисніть «С телефона» і відскануйте код. Телефон у тій самій мережі Wi‑Fi відкриє редактор у браузері, а всю обробку зробить комп’ютер.'],
+    phone: ['Монтаж із телефона', 'На головному екрані Splyka натисніть «From a phone» («С телефона») і відскануйте код. Телефон у тій самій мережі Wi‑Fi відкриє редактор у браузері, а всю обробку зробить комп’ютер. Відео та фото можна вибрати з галереї, багато одразу. Splyka відкриється і з іконки на екрані iPhone, якщо додати сторінку на «Початковий екран».'],
     source: `Потрібні Windows 10 або 11 і Chrome чи Edge. Хочете зібрати самі, <a href="${REPO}">код і вказівки на GitHub</a>.`,
     note: 'Це особистий проєкт. Нейромережі працюють на відеокарті або процесорі, тож на слабкому комп’ютері обробка триватиме довше.',
     footer: 'Кадри в ролику: Mixkit. Голос за кадром синтезований. Моделі та їхні ліцензії перелічено в README.',
@@ -77,6 +78,7 @@ const pages: Record<'uk' | 'en' | 'ru', Page> = {
       ['Video from photos', 'Puts pictures on the beat of the music, with motion and transitions.'],
       ['Background in one click', 'Cuts a person out of the shot without a green screen.'],
       ['Any object without its background', 'Click a dog, a car or a thing, and it is cut out of the video.'],
+      ['Titles behind a person', 'One button puts a title behind whoever is in the shot.'],
       ['Follows an object', 'Hides a face with a mosaic, pins a label, or keeps the object centred.'],
       ['Steady camera', 'Takes the shake out, and the strength can be changed at any moment.'],
       ['Smooth slow motion', 'A neural network draws the missing frames, also along a speed curve.'],
@@ -86,11 +88,11 @@ const pages: Record<'uk' | 'en' | 'ru', Page> = {
       ['Better quality', 'Enlarges videos and pictures to Full HD and 4K.'],
       ['Everyday editing', 'Keyframes, masks, colour and LUTs, green screen, effects, stickers, transitions, titles. Export up to 4K.'],
     ],
-    looks: 'How it looks', shot: 'Timeline, preview and clip settings in one window. The interface is in Russian for now.', shotAlt: 'The editor window: media library, preview, clip settings and timeline',
+    looks: 'How it looks', shot: 'Timeline, preview and clip settings in one window. The interface is in English or Russian.', shotAlt: 'The editor window: media library, preview, clip settings and timeline',
     run: 'How to run it',
     download: 'Download for Windows',
     start: ['Extract the archive: right-click it and choose “Extract All”.', 'Double-click <b>Splyka.cmd</b>. If Windows warns about an unknown publisher, choose “More info”, then “Run anyway”.', 'Splyka opens in a window of its own and offers to download FFmpeg once, 119 MB. The models for captions, voices and other features are downloaded when you first turn them on.'],
-    phone: ['Edit from your phone', 'On the first screen of Splyka press “С телефона” (from a phone) and scan the code. A phone in the same Wi‑Fi network opens the editor in its browser, and the computer does all the processing.'],
+    phone: ['Edit from your phone', 'On the first screen of Splyka press “From a phone” and scan the code. A phone in the same Wi‑Fi network opens the editor in its browser, and the computer does all the processing. Pick videos and photos from the gallery, many at once. Splyka also opens from an icon on the iPhone screen when you add the page to the Home Screen.'],
     source: `You need Windows 10 or 11 and Chrome or Edge. To build it yourself, see the <a href="${REPO}">code and instructions on GitHub</a>.`,
     note: 'This is a personal project. The neural networks run on the graphics card or the processor, so a slow computer needs more time.',
     footer: 'Footage in the video: Mixkit. The narrator is a synthetic voice. The models and their licences are listed in the README.',
@@ -109,6 +111,7 @@ const pages: Record<'uk' | 'en' | 'ru', Page> = {
       ['Ролик из фото', 'Расставляет снимки под ритм музыки, с движением и переходами.'],
       ['Фон одной кнопкой', 'Вырезает человека из кадра без зелёного экрана.'],
       ['Любой предмет без фона', 'Щёлкните по собаке, машине или вещи, и она вырежется из видео.'],
+      ['Надпись за спиной', 'Титр встаёт позади человека одной кнопкой.'],
       ['Слежение за объектом', 'Закроет лицо мозаикой, прикрепит надпись или удержит в центре.'],
       ['Ровная камера', 'Убирает дрожание, силу можно менять в любой момент.'],
       ['Плавное замедление', 'Нейросеть рисует недостающие кадры, в том числе по кривой скорости.'],
@@ -118,11 +121,11 @@ const pages: Record<'uk' | 'en' | 'ru', Page> = {
       ['Качество выше', 'Увеличивает видео и картинки до Full HD и 4K.'],
       ['Обычный монтаж', 'Ключевые кадры, маски, цвет и LUT, зелёный фон, эффекты, стикеры, переходы, титры. Экспорт до 4K.'],
     ],
-    looks: 'Как выглядит', shot: 'Таймлайн, просмотр и настройки клипа в одном окне.', shotAlt: 'Окно редактора: медиатека, просмотр, настройки клипа и таймлайн',
+    looks: 'Как выглядит', shot: 'Таймлайн, просмотр и настройки клипа в одном окне. Интерфейс на русском или английском.', shotAlt: 'Окно редактора: медиатека, просмотр, настройки клипа и таймлайн',
     run: 'Как запустить',
     download: 'Скачать для Windows',
     start: ['Распакуйте архив: правой кнопкой, «Извлечь все».', 'Дважды щёлкните <b>Splyka.cmd</b>. Если Windows предупредит о неизвестном издателе, выберите «Подробнее», затем «Выполнить в любом случае».', 'Splyka откроется в отдельном окне и один раз предложит скачать FFmpeg, 119 МБ. Модели для субтитров, голоса и других функций скачиваются, когда вы впервые их включаете.'],
-    phone: ['Монтаж с телефона', 'На главном экране Splyka нажмите «С телефона» и отсканируйте код. Телефон в той же сети Wi‑Fi откроет редактор в браузере, а всю обработку сделает компьютер.'],
+    phone: ['Монтаж с телефона', 'На главном экране Splyka нажмите «С телефона» и отсканируйте код. Телефон в той же сети Wi‑Fi откроет редактор в браузере, а всю обработку сделает компьютер. Видео и фото можно выбрать из галереи, сразу много. Splyka откроется и с иконки на экране iPhone, если добавить страницу на экран «Домой».'],
     source: `Нужны Windows 10 или 11 и Chrome или Edge. Хотите собрать сами, <a href="${REPO}">код и указания на GitHub</a>.`,
     note: 'Это личный проект. Нейросети работают на видеокарте или процессоре, поэтому на слабом компьютере обработка займёт больше времени.',
     footer: 'Кадры в ролике: Mixkit. Голос за кадром синтезирован. Модели и их лицензии перечислены в README.',
@@ -206,7 +209,7 @@ ${p.features.map(([name, text]) => `    <li><b>${name}</b><span>${text}</span></
   </ul>
 
   <h2>${p.looks}</h2>
-  <figure><img src="shots/editor.jpg" width="1600" height="1000" alt="${p.shotAlt}" loading="lazy"><figcaption>${p.shot}</figcaption></figure>
+  <figure><img src="shots/${p.file === 'ru.html' ? 'editor' : 'editor-en'}.jpg" width="1600" height="1000" alt="${p.shotAlt}" loading="lazy"><figcaption>${p.shot}</figcaption></figure>
 
   <h2 id="download">${p.run}</h2>
   <a class="button" href="${ZIP}">${p.download}</a>

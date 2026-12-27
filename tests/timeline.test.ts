@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  captionTimings, changeSpeed, dropKey, fadeLevel, frameSize, freeStart, groupWords, handles, isShown, keyTimes, moveKeys, putKey, retimeWords, rippleDelete,
+  captionTimings, changeSpeed, clipUnder, moveTrack, textBehind, dropKey, fadeLevel, frameSize, freeStart, groupWords, handles, isShown, keyTimes, moveKeys, putKey, retimeWords, rippleDelete,
   setEase, soundLevel, sourceEnd, sourceTime, speedAt, splitClip, timeBetween, toSrt, transitionAt, transitionInto, trimClip, valueAt,
 } from '../shared/timeline.ts'
-import type { MediaClip, TextClip, Track } from '../shared/types.ts'
+import type { MediaClip, Project, TextClip, Track } from '../shared/types.ts'
 
 const transform = { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 }
 const media = (id: string, start: number, duration: number, extra: Partial<MediaClip> = {}): MediaClip => ({
@@ -156,4 +156,36 @@ test('a transition needs touching clips and never takes more than half of one', 
 test('a short word does not hang at the end of a caption', () => {
   const words = 'Уже пять лет, с пятнадцатого года'.split(' ').map((text, i) => ({ text, start: i * 0.3, end: i * 0.3 + 0.25 }))
   assert.deepEqual(groupWords(words, 4, 36).map(g => g.map(w => w.text).join(' ')), ['Уже пять лет,', 'с пятнадцатого года'])
+})
+
+const titled = () => {
+  const text = { id: 'x', type: 'text', text: 'Hi', start: 2, duration: 3, fadeIn: 0, fadeOut: 0, transform } as unknown as TextClip
+  const other = { ...text, id: 'y', start: 20 } as TextClip
+  return {
+    tracks: [
+      { ...track(), id: 'texts', kind: 'text', clips: [text, other] },
+      { ...track(media('v', 1, 10, { offset: 5, volume: 0.8, fadeIn: 1 })), id: 'video' },
+      { ...track(), id: 'music', kind: 'audio' },
+    ],
+  } as unknown as Project
+}
+
+test('a track moves among the pictures and never below the sounds', () => {
+  const order = (p: Project) => p.tracks.map(t => t.id).join()
+  assert.equal(order(moveTrack(titled(), 'texts', 1)), 'video,texts,music')
+  assert.equal(order(moveTrack(titled(), 'texts', 9)), 'video,texts,music')
+  assert.equal(order(moveTrack(titled(), 'video', -3)), 'video,texts,music')
+  assert.equal(order(moveTrack(titled(), 'music', 0)), 'texts,video,music')
+})
+
+test('a title goes behind the person of the clip under it', () => {
+  const before = titled()
+  assert.equal(clipUnder(before, before.tracks[0].clips[0])?.id, 'v')
+  const p = textBehind(before, 'x', ['copy', 'over', 'title'])
+  assert.deepEqual(p.tracks.map(t => t.id), ['texts', 'over', 'title', 'video', 'music'])
+  const copy = p.tracks[1].clips[0] as MediaClip
+  assert.deepEqual([copy.id, copy.start, copy.duration, copy.offset, copy.volume, copy.cutout, copy.fadeIn], ['copy', 2, 3, 6, 0, true, 0])
+  assert.deepEqual(p.tracks[0].clips.map(c => c.id), ['y'])
+  assert.equal(p.tracks[3].clips[0].duration, 10)
+  assert.equal(textBehind(before, 'y', ['a', 'b', 'c']), before)
 })

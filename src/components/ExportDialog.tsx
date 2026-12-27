@@ -7,6 +7,7 @@ import { player } from '../engine/player.ts'
 import { isWaiting } from '../parts.ts'
 import { report, saveNow, setProject, useStore } from '../store.ts'
 import { clock, megabytes, Check, Segmented, Select } from './fields.tsx'
+import { tr } from '../lang.ts'
 
 type Result = Awaited<ReturnType<typeof exportProject>>
 
@@ -58,7 +59,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   const start = async () => {
     abort.current = new AbortController()
     setError('')
-    setProgress({ done: 0, stage: 'Готовлю', left: null })
+    setProgress({ done: 0, stage: tr('Готовлю'), left: null })
     const began = performance.now()
     try {
       const show = (done: number, stage: string) => {
@@ -80,39 +81,39 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     <dialog ref={dialog} className="export" onClose={onClose} onCancel={e => progress && e.preventDefault()}>
       {result ? (
         <>
-          <h2>Ролик готов</h2>
+          <h2>{tr('Ролик готов')}</h2>
           <video src={`/exports/${encodeURIComponent(result.file)}`} controls playsInline />
-          <p>{result.file}<br /><small>{result.width}×{result.height}, {megabytes(result.size)}. {onPhone ? 'Копия осталась на компьютере.' : `Лежит в папке ${result.folder}.`}</small></p>
-          {onPhone && <p className="hint">На iPhone файл попадёт в «Файлы»: откройте его там и выберите «Поделиться», затем «Сохранить видео».</p>}
+          <p>{result.file}<br /><small>{result.width}×{result.height}, {megabytes(result.size)}. {onPhone ? tr('Копия осталась на компьютере.') : tr('Лежит в папке {0}.', result.folder)}</small></p>
+          {onPhone && <p className="hint">{tr('На iPhone файл попадёт в «Файлы»: откройте его там и выберите «Поделиться», затем «Сохранить видео».')}</p>}
           <footer>
-            <button type="button" onClick={() => dialog.current!.close()}>Закрыть</button>
-            <a className={onPhone ? 'button primary' : 'button'} href={`/exports/${encodeURIComponent(result.file)}`} download={result.file}>Скачать</a>
-            {!onPhone && <button type="button" className="primary" onClick={() => api.reveal(result.file).catch(report)}>Показать в папке</button>}
+            <button type="button" onClick={() => dialog.current!.close()}>{tr('Закрыть')}</button>
+            <a className={onPhone ? 'button primary' : 'button'} href={`/exports/${encodeURIComponent(result.file)}`} download={result.file}>{tr('Скачать')}</a>
+            {!onPhone && <button type="button" className="primary" onClick={() => api.reveal(result.file).catch(report)}>{tr('Показать в папке')}</button>}
           </footer>
         </>
       ) : progress ? (
         <>
-          <h2>{progress.stage}</h2>
+          <h2>{tr(progress.stage)}</h2>
           <progress value={progress.done} />
-          <p>{Math.floor(progress.done * 100)}%{progress.left !== null && `, осталось около ${clock(progress.left)}`}</p>
-          <p className="hint">{onPhone ? 'Ролик собирает компьютер. Телефон можно отложить, но страницу не закрывайте.' : 'Не закрывайте вкладку до конца экспорта.'}</p>
-          <footer><button type="button" onClick={() => abort.current?.abort()}>Остановить</button></footer>
+          <p>{Math.floor(progress.done * 100)}%{progress.left !== null && tr(', осталось около {0}', clock(progress.left))}</p>
+          <p className="hint">{onPhone ? tr('Ролик собирает компьютер. Телефон можно отложить, но страницу не закрывайте.') : tr('Не закрывайте вкладку до конца экспорта.')}</p>
+          <footer><button type="button" onClick={() => abort.current?.abort()}>{tr('Остановить')}</button></footer>
         </>
       ) : (
         <>
-          <h2>Экспорт</h2>
-          <Segmented label="Разрешение" value={options.shortSide} onChange={shortSide => change({ shortSide })} options={[[720, '720p'], [1080, '1080p'], [1440, '2K'], [2160, '4K']]} />
-          <Segmented label="Кадров в секунду" value={options.fps} onChange={fps => change({ fps })} options={[[24, '24'], [25, '25'], [30, '30'], [50, '50'], [60, '60']]} />
-          <Segmented label="Качество" value={options.quality} onChange={quality => change({ quality })} options={[['small', 'Меньше файл'], ['good', 'Хорошее'], ['best', 'Максимум']]} />
-          <Select label="Кодек" value={options.codec} onChange={codec => change({ codec })} options={[['avc', 'H.264, открывается везде'], ['hevc', 'HEVC, файл меньше']]} />
-          <Check label="Громкость как в соцсетях" value={!!project.loud} onChange={loud => setProject({ loud })} />
-          <p className="summary">{size.width}×{size.height}, {clock(seconds)}, примерно {megabytes((bitrate(size, options) + 256000) / 8 * seconds)}. Без водяного знака.</p>
-          {ok === false && <p className="error">Этот браузер не умеет кодировать такой размер выбранным кодеком. Возьмите H.264 или меньшее разрешение.</p>}
-          {waiting && <p className="error">Клип ещё обрабатывается: удаление фона или очистка звука не закончены. Экспорт откроется, когда всё будет готово.</p>}
-          {error && <p className="error">Экспорт не удался: {error}</p>}
+          <h2>{tr('Экспорт')}</h2>
+          <Segmented label={tr('Разрешение')} value={options.shortSide} onChange={shortSide => change({ shortSide })} options={[[720, '720p'], [1080, '1080p'], [1440, '2K'], [2160, '4K']]} />
+          <Segmented label={tr('Кадров в секунду')} value={options.fps} onChange={fps => change({ fps })} options={[[24, '24'], [25, '25'], [30, '30'], [50, '50'], [60, '60']]} />
+          <Segmented label={tr('Качество')} value={options.quality} onChange={quality => change({ quality })} options={[['small', tr('Меньше файл')], ['good', tr('Хорошее')], ['best', tr('Максимум')]]} />
+          <Select label={tr('Кодек')} value={options.codec} onChange={codec => change({ codec })} options={[['avc', tr('H.264, открывается везде')], ['hevc', tr('HEVC, файл меньше')]]} />
+          <Check label={tr('Громкость как в соцсетях')} value={!!project.loud} onChange={loud => setProject({ loud })} />
+          <p className="summary">{size.width}×{size.height}, {clock(seconds)}{tr(', примерно')} {megabytes((bitrate(size, options) + 256000) / 8 * seconds)}{tr('. Без водяного знака.')}</p>
+          {ok === false && <p className="error">{tr('Этот браузер не умеет кодировать такой размер выбранным кодеком. Возьмите H.264 или меньшее разрешение.')}</p>}
+          {waiting && <p className="error">{tr('Клип ещё обрабатывается: удаление фона или очистка звука не закончены. Экспорт откроется, когда всё будет готово.')}</p>}
+          {error && <p className="error">{tr('Экспорт не удался:')} {error}</p>}
           <footer>
-            <button type="button" onClick={() => dialog.current!.close()}>Отмена</button>
-            <button type="button" className="primary" disabled={!ok || waiting} onClick={start}>Экспортировать</button>
+            <button type="button" onClick={() => dialog.current!.close()}>{tr('Отмена')}</button>
+            <button type="button" className="primary" disabled={!ok || waiting} onClick={start}>{tr('Экспортировать')}</button>
           </footer>
         </>
       )}

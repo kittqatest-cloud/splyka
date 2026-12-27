@@ -10,6 +10,7 @@ import { loadFonts } from '../fonts.ts'
 import { cutObject, setClicks, setTransform, trackObject, useStore } from '../store.ts'
 import { timecode } from './fields.tsx'
 import { Icon, IconButton } from './Icon.tsx'
+import { tr } from '../lang.ts'
 
 const measure = document.createElement('canvas').getContext('2d') as Ctx
 
@@ -228,34 +229,34 @@ export function Preview() {
 
   const empty = project.tracks.every(t => !t.clips.length)
   return (
-    <section className="preview" aria-label="Просмотр">
+    <section className="preview" aria-label={tr('Просмотр')}>
       <div className="stage" data-picking={!!target || !!cut || undefined} ref={stage} onPointerDown={onStage} onContextMenu={e => cut && e.preventDefault()}>
         <div className="frame" style={view}>
           <canvas ref={canvas} width={width} height={height} />
           {empty && (
             <div className="empty-frame">
               <Icon name="media" size={34} />
-              <b>Здесь появится ролик</b>
-              <span>Добавьте видео слева или перетащите файлы в окно</span>
+              <b>{tr('Здесь появится ролик')}</b>
+              <span>{tr('Добавьте видео слева или перетащите файлы в окно')}</span>
             </div>
           )}
           {guides.x && <i className="guide vertical" />}
           {guides.y && <i className="guide horizontal" />}
           {frame && <i className="pick" style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }} />}
-          {target && !frame && <p className="pick-hint">Обведите объект рамкой. Esc отменит.</p>}
+          {target && !frame && <p className="pick-hint">{tr('Обведите объект рамкой. Esc отменит.')}</p>}
           {object && <i className="object" style={{ width: object.width, height: object.height, transform: `translate(${object.cx - object.width / 2}px, ${object.cy - object.height / 2}px) rotate(${object.rotation}deg)` }} />}
           {cut && <Found clip={cut} box={boxOf(project, cut, view.width, view.height)} mask={cutting!.mask} clicks={cutting!.clicks} width={view.width} height={view.height} />}
           {cut && (
             <div className="cut-bar" onPointerDown={e => e.stopPropagation()}>
-              {cutting!.clicks.length === 0 ? <span>Щёлкните по предмету</span> : (
+              {cutting!.clicks.length === 0 ? <span>{tr('Щёлкните по предмету')}</span> : (
                 <>
-                  <button type="button" aria-pressed={!taking} onClick={() => setTaking(false)}>Добавить</button>
-                  <button type="button" aria-pressed={taking} onClick={() => setTaking(true)}>Убрать</button>
-                  <button type="button" onClick={() => void setClicks(cutting!.clicks.slice(0, -1))}>Назад</button>
-                  <button type="button" className="primary" disabled={cutting!.busy || !cutting!.mask} onClick={() => void cutObject()}>{cutting!.busy ? 'Ищу…' : 'Вырезать'}</button>
+                  <button type="button" aria-pressed={!taking} onClick={() => setTaking(false)}>{tr('Добавить')}</button>
+                  <button type="button" aria-pressed={taking} onClick={() => setTaking(true)}>{tr('Убрать')}</button>
+                  <button type="button" onClick={() => void setClicks(cutting!.clicks.slice(0, -1))}>{tr('Назад')}</button>
+                  <button type="button" className="primary" disabled={cutting!.busy || !cutting!.mask} onClick={() => void cutObject()}>{cutting!.busy ? tr('Ищу…') : tr('Вырезать')}</button>
                 </>
               )}
-              <button type="button" onClick={() => useStore.setState({ cutting: null })}>Отмена</button>
+              <button type="button" onClick={() => useStore.setState({ cutting: null })}>{tr('Отмена')}</button>
             </div>
           )}
           {box && !target && !cut && (
@@ -269,12 +270,12 @@ export function Preview() {
       <div className="transport">
         <span className="time"><b>{timecode(time, project.fps)}</b> / <Total /></span>
         <div>
-          <IconButton icon="start" label="В начало (Home)" onClick={() => player.seek(0)} />
-          <button type="button" className="play" aria-label={playing ? 'Пауза (пробел)' : 'Смотреть (пробел)'} title={playing ? 'Пауза (пробел)' : 'Смотреть (пробел)'} onClick={player.toggle}>
+          <IconButton icon="start" label={tr('В начало (Home)')} onClick={() => player.seek(0)} />
+          <button type="button" className="play" aria-label={playing ? tr('Пауза (пробел)') : tr('Смотреть (пробел)')} title={playing ? tr('Пауза (пробел)') : tr('Смотреть (пробел)')} onClick={player.toggle}>
             <Icon name={playing ? 'pause' : 'play'} size={20} />
           </button>
         </div>
-        <span className="format">{project.aspect}, {project.fps} к/с<IconButton icon="full" size={17} label="На весь экран (F)" onClick={toggleFull} /></span>
+        <span className="format">{project.aspect}, {project.fps} {tr('к/с')}<IconButton icon="full" size={17} label={tr('На весь экран (F)')} onClick={toggleFull} /></span>
       </div>
     </section>
   )

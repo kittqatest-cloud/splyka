@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Icon } from './Icon.tsx'
+import { tr } from '../lang.ts'
 
 // What the user has opened and closed stays that way for every clip.
 const FOLDS = 'splyka-folds'
@@ -22,7 +23,7 @@ export function Section({ title, children, folded, active }: { title: string; ch
         <button type="button" aria-expanded={open} onClick={toggle}>
           <Icon name="chevron" size={13} />
           <span>{title}</span>
-          {active && <i title="Включено" />}
+          {active && <i title={tr('Включено')} />}
         </button>
       </h3>
       {open && <div className="section-body">{children}</div>}
@@ -64,7 +65,7 @@ export function Slider({ label, value, min, max, step = 1, unit = '', factor = 1
           style={{ '--zero': `${clampShare((0 - min) / (max - min))}%`, '--at': `${clampShare((value * factor - min) / (max - min))}%` } as CSSProperties} />
       </label>
       <span className="number">
-        <input aria-label={`${label}, точное значение`} inputMode="decimal" value={draft} onChange={e => setDraft(e.target.value)} onBlur={commit}
+        <input aria-label={tr('{0}, точное значение', label)} inputMode="decimal" value={draft} onChange={e => setDraft(e.target.value)} onBlur={commit}
           onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} />
         {unit && <i>{unit}</i>}
       </span>
@@ -120,6 +121,6 @@ export function timecode(t: number, fps = 30) {
   return `${pad(Math.floor(s / 60))}:${pad(s % 60)}:${pad(Math.round(frames % fps))}`
 }
 
-export const megabytes = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} ГБ` : `${Math.max(0.1, bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)} МБ`)
+export const megabytes = (bytes: number) => (bytes >= 1e9 ? tr('{0} ГБ', (bytes / 1e9).toFixed(1)) : tr('{0} МБ', Math.max(0.1, bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)))
 
 export const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`

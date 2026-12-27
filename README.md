@@ -6,11 +6,12 @@ A local video editor: timeline, titles, automatic captions, export up to 4K with
 Editing by text: delete a word in the transcript and it is cut out of the video, one button removes pauses and filler words.
 A copy for another frame shape that keeps the person inside, a video from a pile of photos on the beat of the music.
 Keyframes, speed curves, crop, masks, colour, LUTs, green screen, effects, stickers and transitions.
-Any object cut out of a video by a click.
+Any object cut out of a video by a click, a title behind a person by one button.
 Music that gives way to a voice, even loudness, voice and music split, recording from the microphone.
 Background removal, voice cleaning and voiceover in Russian, Ukrainian and English.
 Steady camera, following an object (blur, centring, attached titles) and enlarging to Full HD or 4K.
 Smooth slow motion: the missing frames of a slowed clip are drawn, also along a speed curve.
+The interface is in English or Russian.
 Everything runs on this computer. Media files are never uploaded anywhere.
 
 ## Run
@@ -28,8 +29,8 @@ From the source, with Node.js 24 or newer: double-click `start.cmd`, or
 
 ## From a phone
 
-Press «С телефона» on the first screen, turn the access on and scan the code. A phone in the same Wi-Fi network opens the same
-editor in its browser; the computer does the processing and the export. The access is off until you turn it on and after every start.
+Press “From a phone” on the first screen, turn the access on and scan the code. A phone in the same Wi-Fi network opens the same
+editor in its browser; the computer does the processing and the export. The access is off until you turn it on, and after every start unless you ask to keep it.
 The connection is plain http inside the home network, so do not turn it on in a public one.
 
 ## Where things are
@@ -42,8 +43,9 @@ The connection is plain http inside the home network, so do not turn it on in a 
 - `server/supertonic.ts` voiceover
 - `server/phone.ts` who gets in from the network, `server/render.ts` export without a window for a phone
 - `server/models.ts` what is downloaded, from where and with which checksums
-- `server/launch.ts` start of the packaged program, `installer/` builds the zip and a Windows installer (Inno Setup)
+- `server/launch.ts` start of the packaged program, `installer/` builds the zip and an unpublished MSI installer (WiX 5)
 - `server/*-worker.ts` one process per model: matting, denoise, speech, transcribe
+- `src/lang.ts` picks the language and `src/english.ts` has the English texts; the Russian ones are the keys, and a test finds missing ones
 - `src/engine/compositor.ts` draws a frame; the preview and the export share it
 - `src/engine/effects.ts` colour and masks in one WebGL shader, `src/engine/transitions.ts` joins two clips
 - `server/motion.ts` measures the camera path, `shared/motion.ts` smooths it, `src/engine/steady.ts` gives it to the drawing code

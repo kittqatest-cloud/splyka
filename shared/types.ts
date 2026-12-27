@@ -36,6 +36,8 @@ export interface Media {
   alpha?: boolean
   /** What is said in the file has been written down (see Transcript). */
   spoken?: boolean
+  /** The file this copy was made from (cut out, enlarged, smooth), and the moment in it where the copy starts. */
+  origin?: { id: string; from: number }
   /** Quick check sum that finds a second import of the same file. */
   fingerprint?: string
 }
@@ -376,6 +378,8 @@ export interface PhoneAccess {
   code: string
   /** Addresses of this computer in the home network, the most likely first. */
   addresses: { name: string; address: string }[]
+  /** The access opens by itself when the program starts. */
+  always: boolean
   /** How many phones have been let in. */
   phones: number
   /** A phone was here within the last minute. */

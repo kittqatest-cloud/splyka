@@ -100,7 +100,7 @@ export const hasModel = (id: ModelId) => (MODELS[id].result ?? MODELS[id].files.
 
 /** Stops a request that needs a part the user has not downloaded yet. The page then offers to download it. */
 export function needModel(id: ModelId) {
-  if (!hasModel(id)) throw Object.assign(new Error(`Сначала нужно скачать: ${MODELS[id].name}.`), { status: 409, need: id })
+  if (!hasModel(id)) throw Object.assign(new Error('Для этого нужно скачать недостающую часть.'), { status: 409, need: id })
 }
 
 const loading = new Map<ModelId, { bytes: number; abort: AbortController; finished: Promise<void> }>()

@@ -10,6 +10,7 @@ import { Preview, toggleFull } from './Preview.tsx'
 import { Shortcuts } from './Shortcuts.tsx'
 import { SidePanel } from './SidePanel.tsx'
 import { Timeline } from './Timeline.tsx'
+import { tr } from '../lang.ts'
 
 const HEIGHT = 'splyka-timeline'
 
@@ -76,18 +77,18 @@ export function Editor({ onHome }: { onHome: () => void }) {
       void importFiles([...e.dataTransfer.files])
     }}>
       <header className="top">
-        <IconButton icon="back" label="К проектам" onClick={onHome} />
+        <IconButton icon="back" label={tr('К проектам')} onClick={onHome} />
         <Logo />
-        <input className="project-name" aria-label="Название проекта" value={project.name} onChange={e => setProject({ name: e.target.value })} />
-        <span className="saved" role="status" data-busy={!saved || undefined}>{saved ? 'Сохранено' : 'Сохраняю…'}</span>
-        <IconButton icon="keys" label="Горячие клавиши (?)" onClick={() => setHelp(true)} />
-        <button type="button" className="primary" disabled={!projectDuration(project)} onClick={() => setExporting(true)}><Icon name="upload" size={16} />Экспорт</button>
+        <input className="project-name" aria-label={tr('Название проекта')} value={project.name} onChange={e => setProject({ name: e.target.value })} />
+        <span className="saved" role="status" data-busy={!saved || undefined}>{saved ? tr('Сохранено') : tr('Сохраняю…')}</span>
+        <IconButton icon="keys" label={tr('Горячие клавиши (?)')} onClick={() => setHelp(true)} />
+        <button type="button" className="primary" disabled={!projectDuration(project)} onClick={() => setExporting(true)}><Icon name="upload" size={16} />{tr('Экспорт')}</button>
       </header>
       <SidePanel />
       <Preview />
       <Inspector />
       <Timeline>
-        <div className="resizer" role="separator" aria-label="Высота таймлайна" aria-orientation="horizontal" tabIndex={0} onPointerDown={onResize} onDoubleClick={() => {
+        <div className="resizer" role="separator" aria-label={tr('Высота таймлайна')} aria-orientation="horizontal" tabIndex={0} onPointerDown={onResize} onDoubleClick={() => {
           setHeight(0)
           localStorage.removeItem(HEIGHT)
         }} onKeyDown={e => {
@@ -99,7 +100,7 @@ export function Editor({ onHome }: { onHome: () => void }) {
       </Timeline>
       {help && <Shortcuts onClose={() => setHelp(false)} />}
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
-      {dropping && <div className="drop">Отпустите файлы, чтобы добавить их в медиатеку</div>}
+      {dropping && <div className="drop">{tr('Отпустите файлы, чтобы добавить их в медиатеку')}</div>}
     </div>
   )
 }

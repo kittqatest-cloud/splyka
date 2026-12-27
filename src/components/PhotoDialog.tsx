@@ -6,13 +6,14 @@ import { mediaUrl } from '../api.ts'
 import { onPhone } from '../device.ts'
 import { buildShow, importFiles, pickFiles, report, useStore } from '../store.ts'
 import { Check, clock, Select, Slider } from './fields.tsx'
+import { locale, tr } from '../lang.ts'
 
 export function PhotoDialog({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const project = useStore(s => s.project)!
   const media = useStore(s => s.media)
-  const photos = useMemo(() => media.filter(m => m.kind === 'image' && m.status === 'ready' && !m.name.startsWith('Стикер ')).toSorted((a, b) => a.name.localeCompare(b.name, 'ru', { numeric: true })), [media])
+  const photos = useMemo(() => media.filter(m => m.kind === 'image' && m.status === 'ready' && !/^(Стикер|Sticker) /.test(m.name)).toSorted((a, b) => a.name.localeCompare(b.name, locale, { numeric: true })), [media])
   const songs = media.filter(m => m.hasAudio && m.kind === 'audio' && m.status === 'ready')
   const [picked, setPicked] = useState<string[]>(() => {
     const used = new Set(project.tracks.flatMap(t => t.clips.flatMap(c => (c.type === 'media' ? [c.mediaId] : []))))
@@ -52,9 +53,9 @@ export function PhotoDialog({ onClose }: { onClose: () => void }) {
   }
   return (
     <dialog ref={dialog} className="export photos" onClose={onClose}>
-      <h2>Ролик из фото</h2>
+      <h2>{tr('Ролик из фото')}</h2>
       <div className="photo-grid">
-        <button type="button" className="photo-add" onClick={add}>Добавить фото</button>
+        <button type="button" className="photo-add" onClick={add}>{tr('Добавить фото')}</button>
         {photos.map(p => {
           const n = picked.indexOf(p.id)
           return (
@@ -68,16 +69,16 @@ export function PhotoDialog({ onClose }: { onClose: () => void }) {
         void importFiles([...(e.target.files ?? [])])
         e.target.value = ''
       }} />
-      {photos.length > 0 && <p className="hint">Цифры показывают порядок. Он меняется, если снять фото и выбрать снова. <button type="button" className="quiet" onClick={() => setPicked(picked.length ? [] : photos.map(p => p.id))}>{picked.length ? 'Снять все' : 'Выбрать все'}</button></p>}
-      <Slider label="Фото на экране" unit="с" min={0.5} max={8} step={0.5} value={seconds} onChange={setSeconds} />
-      <Select label="Музыка" value={song} onChange={setSong} options={[['', songs.length ? 'Без музыки' : 'Добавьте музыку в медиатеку'], ...songs.map((s): [string, string] => [s.id, s.name])]} />
-      {song && <Check label="Менять фото под ритм" value={onBeat} onChange={setOnBeat} />}
-      <Select<ShowOptions['transition']> label="Переходы" value={transition} onChange={setTransition} options={[['dissolve', 'Растворение'], ['mix', 'Разные'], ['zoom', 'Наезд'], ['slide', 'Сдвиг'], ['none', 'Без переходов']]} />
-      <Check label="Медленное движение камеры" value={motion} onChange={setMotion} />
-      <p className="summary">{picked.length} фото, примерно {clock(picked.length * seconds)}, {size.width}×{size.height}. Клипы встанут после того, что уже есть на таймлайне.</p>
+      {photos.length > 0 && <p className="hint">{tr('Цифры показывают порядок. Он меняется, если снять фото и выбрать снова.')} <button type="button" className="quiet" onClick={() => setPicked(picked.length ? [] : photos.map(p => p.id))}>{picked.length ? tr('Снять все') : tr('Выбрать все')}</button></p>}
+      <Slider label={tr('Фото на экране')} unit={tr('с')} min={0.5} max={8} step={0.5} value={seconds} onChange={setSeconds} />
+      <Select label={tr('Музыка')} value={song} onChange={setSong} options={[['', songs.length ? tr('Без музыки') : tr('Добавьте музыку в медиатеку')], ...songs.map((s): [string, string] => [s.id, s.name])]} />
+      {song && <Check label={tr('Менять фото под ритм')} value={onBeat} onChange={setOnBeat} />}
+      <Select<ShowOptions['transition']> label={tr('Переходы')} value={transition} onChange={setTransition} options={[['dissolve', tr('Растворение')], ['mix', tr('Разные')], ['zoom', tr('Наезд')], ['slide', tr('Сдвиг')], ['none', tr('Без переходов')]]} />
+      <Check label={tr('Медленное движение камеры')} value={motion} onChange={setMotion} />
+      <p className="summary">{picked.length} {tr('фото, примерно')} {clock(picked.length * seconds)}, {size.width}×{size.height}{tr('. Клипы встанут после того, что уже есть на таймлайне.')}</p>
       <footer>
-        <button type="button" onClick={() => dialog.current!.close()}>Отмена</button>
-        <button type="button" className="primary" disabled={!picked.length || busy} onClick={start}>{busy ? 'Слушаю музыку…' : 'Собрать'}</button>
+        <button type="button" onClick={() => dialog.current!.close()}>{tr('Отмена')}</button>
+        <button type="button" className="primary" disabled={!picked.length || busy} onClick={start}>{busy ? tr('Слушаю музыку…') : tr('Собрать')}</button>
       </footer>
     </dialog>
   )

@@ -2,8 +2,9 @@ import { create } from 'zustand'
 import { photoShow, type Photo, type ShowOptions } from '../shared/photos.ts'
 import { growth, hostOf, objectOnFrame, offsetUnits, replaceFile } from '../shared/place.ts'
 import {
-  captionTimings, changeSpeed, clamp, clipEnd, findClip, frameSize, freeStart, groupWords, moveKeys, previousClip, projectDuration, retimeWords, rippleDelete,
-  setEase, setValue, snapToFrame, sortClips, sourceEnd, sourceTime, splitClip, timeBetween, uid,
+  captionTimings, changeSpeed, clamp, clipEnd, clipUnder, findClip, frameSize, freeStart, groupWords, moveKeys, moveTrack, previousClip,
+  projectDuration, retimeWords, rippleDelete, setEase, setValue, snapToFrame, sortClips, sourceEnd, sourceTime, splitClip, textBehind,
+  timeBetween, uid,
 } from '../shared/timeline.ts'
 import { enlargedFps, type SmoothPlan } from '../shared/smooth.ts'
 import { cutRanges, punchIn, type Range } from '../shared/speech.ts'
@@ -15,6 +16,7 @@ import { fixFor } from './engine/steady.ts'
 import { wantedParts } from './parts.ts'
 import { baseTransform } from './presets.ts'
 import { loadWords } from './sound.ts'
+import { decimal, locale, tr } from './lang.ts'
 
 export type Panel = 'media' | 'text' | 'captions' | 'voice' | 'words' | 'stickers'
 export interface Notice {
@@ -58,8 +60,9 @@ const get = useStore.getState
 const set = useStore.setState
 
 let noticeTimer = 0
+/** Messages of the server come in Russian and are translated here. */
 export function notify(text: string, action?: Notice['action']) {
-  set({ notice: { text, action } })
+  set({ notice: { text: tr(text), action } })
   clearTimeout(noticeTimer)
   noticeTimer = window.setTimeout(() => set({ notice: null }), action ? 12000 : 6000)
 }
@@ -112,7 +115,7 @@ const save = () => (saving = saving.then(async () => {
     base = project.updatedAt
     if (get().project === project) set({ saved: true })
   } catch (error) {
-    if ((error as { status?: number }).status === 409) return void (await reload('Проект меняли на другом устройстве. Открыта последняя версия, ваша последняя правка не сохранилась.').catch(report))
+    if ((error as { status?: number }).status === 409) return void (await reload(tr('Проект меняли на другом устройстве. Открыта последняя версия, ваша последняя правка не сохранилась.')).catch(report))
     report(error)
     saveTimer = window.setTimeout(save, 4000)
   }
@@ -163,9 +166,9 @@ const newTrack = (kind: Track['kind'], extra: Partial<Track> = {}): Track => ({
 
 export async function createProject(aspect: Project['aspect']) {
   const now = Date.now()
-  const date = new Date(now).toLocaleDateString('ru', { day: 'numeric', month: 'long' })
+  const date = new Date(now).toLocaleDateString(locale, { day: 'numeric', month: 'long' })
   const project: Project = {
-    id: uid(), name: `Ролик ${date}`, aspect, fps: 30, background: '#000000',
+    id: uid(), name: tr('Ролик {0}', date), aspect, fps: 30, background: '#000000',
     loud: true, tracks: [newTrack('video'), newTrack('audio')], createdAt: now, updatedAt: now,
   }
   await api.saveProject(project)
@@ -227,7 +230,7 @@ async function watchMedia() {
   }
 }
 
-const size = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} ГБ` : `${Math.round(bytes / 1e6)} МБ`)
+const size = (bytes: number) => (bytes >= 1e9 ? tr('{0} ГБ', (bytes / 1e9).toFixed(1)) : tr('{0} МБ', Math.round(bytes / 1e6)))
 export const openStorage = () => set({ storageOpen: true })
 
 /** Shows imported files and tells about copies, which take disk space twice. */
@@ -239,8 +242,8 @@ function accept(results: ImportResult[]) {
   const copied = results.reduce((n, r) => n + r.copied, 0)
   const twice = results.filter(r => r.existed)
   if (copied > 50e6 && !onPhone)
-    notify(`Сделана копия на ${size(copied)}. Чтобы не занимать место дважды, добавляйте файлы кнопкой «Добавить файлы».`, { label: 'Место на диске', run: openStorage })
-  else if (twice.length) notify(twice.length === 1 ? `«${twice[0].media.name}» уже есть в медиатеке, вторая копия не создана.` : `Уже были в медиатеке: ${twice.length}. Вторые копии не созданы.`)
+    notify(tr('Сделана копия на {0}. Чтобы не занимать место дважды, добавляйте файлы кнопкой «Добавить файлы».', size(copied)), { label: tr('Место на диске'), run: openStorage })
+  else if (twice.length) notify(twice.length === 1 ? tr('«{0}» уже есть в медиатеке, вторая копия не создана.', twice[0].media.name) : tr('Уже были в медиатеке: {0}. Вторые копии не созданы.', twice.length))
 }
 
 /** Opens the Windows file dialog: files from the same drive are added without a copy. */
@@ -339,13 +342,13 @@ export function takeLarger() {
       // A cut out object needs no other cutting, and its camera path has come with it.
       next.set(clip.id, clip.larger!.how === 'object' ? { ...done, cutout: undefined, key: undefined } : done)
       for (const kind of wantedParts(done)) void derive(done.mediaId, kind)
-    } else if (copy?.status === 'ready') notify('Новая версия готова и лежит в медиатеке. Клип за это время стал длиннее, поэтому сам он не заменён.')
-    else if (copy) notify(copy.error ?? 'Не удалось сделать новую версию.')
+    } else if (copy?.status === 'ready') notify(tr('Новая версия готова и лежит в медиатеке. Клип за это время стал длиннее, поэтому сам он не заменён.'))
+    else if (copy) notify(copy.error ?? tr('Не удалось сделать новую версию.'))
   }
   if (next.size) {
     edit(p => eachClip(p, c => next.get(c.id) ?? c))
     const how = settled.find(c => next.has(c.id))!.larger!.how
-    notify(how === 'smooth' ? 'Плавная версия готова и стоит на таймлайне.' : how === 'object' ? 'Предмет вырезан и стоит на таймлайне. Фон положите на дорожку ниже.' : 'Улучшенная версия готова и стоит на таймлайне.')
+    notify(how === 'smooth' ? tr('Плавная версия готова и стоит на таймлайне.') : how === 'object' ? tr('Предмет вырезан и стоит на таймлайне. Фон положите на дорожку ниже.') : tr('Улучшенная версия готова и стоит на таймлайне.'))
   }
   // Undo brings back the old file and must not start all this again.
   const ids = new Set(settled.map(c => c.id))
@@ -425,7 +428,7 @@ export const followSize = (id: string, on: boolean) => edit(p => updateClip(p, i
 
 export async function removeMedia(id: string) {
   if (get().project?.tracks.some(t => t.clips.some(c => c.type === 'media' && c.mediaId === id)))
-    return notify('Файл стоит на таймлайне. Сначала удалите его клипы.')
+    return notify(tr('Файл стоит на таймлайне. Сначала удалите его клипы.'))
   await api.removeMedia(id).then(() => set(s => ({ media: s.media.filter(m => m.id !== id) })), report)
 }
 
@@ -443,6 +446,17 @@ function insertTrack(p: Project, track: Track): Project {
   return { ...p, tracks: p.tracks.toSpliced(at < 0 ? p.tracks.length : at, 0, track) }
 }
 export const addTrack = (kind: Track['kind']) => edit(p => insertTrack(p, newTrack(kind)))
+export const placeTrack = (id: string, to: number) => edit(p => moveTrack(p, id, to))
+/** The person of the clip under the title comes in front of it. */
+export function putBehind(clip: TextClip) {
+  const under = clipUnder(get().project!, clip)
+  if (!under) return notify(tr('Под титром нет видео или картинки с человеком.'))
+  edit(p => textBehind(p, clip.id, [uid(), uid(), uid()]))
+  const media = mediaById(under.mediaId)
+  if (media?.alpha || media?.derived?.cutout?.status === 'ready') return
+  void derive(under.mediaId, 'cutout')
+  notify(tr('Титр встанет за человеком, как только уберётся фон.'))
+}
 export const removeTrack = (id: string) => {
   edit(p => ({ ...p, tracks: p.tracks.filter(t => t.id !== id) }))
   prune()
@@ -515,7 +529,7 @@ export function moveClips(ids: string[], delta: number, trackId?: string | null)
       return t.clips.filter(c => ids.includes(c.id)).every(c => rest.every(r => c.start + by >= clipEnd(r) - 1e-6 || clipEnd(c) + by <= r.start + 1e-6))
     })
     if (!fits) {
-      notify('Группа не помещается: на пути стоят другие клипы.')
+      notify(tr('Группа не помещается: на пути стоят другие клипы.'))
       return p
     }
     return { ...p, tracks: p.tracks.map(t => ({ ...t, clips: sortClips(t.clips.map(c => (ids.includes(c.id) ? { ...c, start: c.start + by } : c))) })) }
@@ -535,7 +549,7 @@ export function splitAtPlayhead() {
     const pair = splitClip(c, t)
     return pair ? [[c.id, pair] as const] : []
   }))
-  if (!parts.size) return notify('Под курсором нет клипа, который можно разрезать.')
+  if (!parts.size) return notify(tr('Под курсором нет клипа, который можно разрезать.'))
   edit(p => ({ ...p, tracks: p.tracks.map(track => ({ ...track, clips: track.clips.flatMap(c => parts.get(c.id) ?? [c]) })) }))
   set({ selection: [...parts.values()].map(pair => pair[1].id) })
 }
@@ -638,7 +652,7 @@ export function copySelected() {
   const list = project?.tracks.flatMap(t => t.clips.filter(c => selection.includes(c.id)).map((clip): Copied => ({ clip, trackId: t.id, kind: t.kind }))) ?? []
   if (!list.length) return
   localStorage.setItem(CLIPBOARD, JSON.stringify(list))
-  notify(list.length === 1 ? 'Клип скопирован. Ctrl+V вставит его под курсор.' : `Скопировано клипов: ${list.length}. Ctrl+V вставит их под курсор.`)
+  notify(list.length === 1 ? tr('Клип скопирован. Ctrl+V вставит его под курсор.') : tr('Скопировано клипов: {0}. Ctrl+V вставит их под курсор.', list.length))
 }
 export function cutSelected() {
   if (!get().selection.length) return
@@ -651,7 +665,7 @@ export function paste() {
   const { project } = get()
   if (!project || !copied.length) return
   const usable = copied.filter(({ clip }) => clip.type !== 'media' || mediaById(clip.mediaId))
-  if (!usable.length) return notify('Файлов этих клипов больше нет в медиатеке.')
+  if (!usable.length) return notify(tr('Файлов этих клипов больше нет в медиатеке.'))
   const at = snapToFrame(player.time, project.fps)
   const first = Math.min(...usable.map(c => c.clip.start))
   const added: string[] = []
@@ -706,9 +720,9 @@ export async function beatTimes(clip: MediaClip) {
 export async function markBeats(clip: MediaClip, every: number) {
   try {
     const times = (await beatTimes(clip)).filter((_, i) => i % every === 0)
-    if (!times.length) return notify('Ритм не найден. Такое бывает у спокойной музыки без ударных.')
+    if (!times.length) return notify(tr('Ритм не найден. Такое бывает у спокойной музыки без ударных.'))
     edit(p => ({ ...p, markers: [...(p.markers ?? []).filter(m => m < clip.start || m > clipEnd(clip)), ...times.map(t => snapToFrame(t, p.fps))].sort((a, b) => a - b) }))
-    notify(`Меток по ритму: ${times.length}. Клипы к ним прилипают.`)
+    notify(tr('Меток по ритму: {0}. Клипы к ним прилипают.', times.length))
   } catch (error) {
     report(error)
   }
@@ -758,7 +772,7 @@ export function cutTimes(trackId: string, ranges: Range[], closer: boolean) {
   })
   prune()
   const gone = total - projectDuration(get().project!)
-  if (gone > 0.01) notify(`Вырезано ${gone < 10 ? gone.toFixed(1).replace('.', ',') : Math.round(gone)} с.`, { label: 'Вернуть', run: undo })
+  if (gone > 0.01) notify(tr('Вырезано {0} с.', gone < 10 ? decimal(gone) : Math.round(gone)), { label: tr('Вернуть'), run: undo })
 }
 
 // Photos
@@ -789,7 +803,7 @@ export async function buildShow(photos: Photo[], song: Media | null, options: Om
   })
   set({ selection: [] })
   player.seek(start)
-  if (song && end - start > song.duration + 0.5) notify('Музыка короче ролика: в конце её не хватит.')
+  if (song && end - start > song.duration + 0.5) notify(tr('Музыка короче ролика: в конце её не хватит.'))
 }
 
 // A version for a frame of another shape
@@ -804,10 +818,18 @@ export async function reframe(aspect: Project['aspect'], label: string) {
   const frame = size.width / size.height
   const clips = project.tracks.filter(t => t.kind === 'video' && !t.hidden).flatMap(t => t.clips.filter((c): c is MediaClip => c.type === 'media' && plainPlace(c)))
   const videos = clips.filter(c => c.kind === 'video' && !c.tracking)
-  const files = [...new Set(videos.map(c => c.mediaId))]
+  // A copy with a cut-out object lies over the original: both have to move the same way, so the person is looked for once.
+  const rootOf = (id: string): { id: string; shift: number } => {
+    const from = media.find(m => m.id === id)?.origin
+    if (!from || !media.some(m => m.id === from.id)) return { id, shift: 0 }
+    const root = rootOf(from.id)
+    return { id: root.id, shift: root.shift + from.from }
+  }
+  const roots = new Map(videos.map(c => [c.mediaId, rootOf(c.mediaId)]))
+  const files = [...new Set([...roots.values()].map(r => r.id))]
   let stopped = false
   let jobId = ''
-  const show = (progress: number) => set({ work: { text: 'Ищу людей в кадре', progress, stop: () => {
+  const show = (progress: number) => set({ work: { text: tr('Ищу людей в кадре'), progress, stop: () => {
     stopped = true
     if (jobId) api.cancelTrack(jobId).catch(() => {})
   } } })
@@ -815,8 +837,9 @@ export async function reframe(aspect: Project['aspect'], label: string) {
   try {
     show(0)
     for (const [i, id] of files.entries()) {
-      const used = videos.filter(c => c.mediaId === id)
-      let job = await api.focus(id, Math.max(0, Math.min(...used.map(c => c.offset)) - 0.5), Math.max(...used.map(sourceEnd)) + 0.5, frame)
+      const used = videos.filter(c => roots.get(c.mediaId)!.id === id)
+      const shift = (c: MediaClip) => roots.get(c.mediaId)!.shift
+      let job = await api.focus(id, Math.max(0, Math.min(...used.map(c => c.offset + shift(c))) - 0.5), Math.max(...used.map(c => sourceEnd(c) + shift(c))) + 0.5, frame)
       jobId = job.id
       while (job.status === 'running' && !stopped) {
         await new Promise(r => setTimeout(r, 300))
@@ -834,8 +857,10 @@ export async function reframe(aspect: Project['aspect'], label: string) {
       if (!file?.width) return c
       if (c.kind === 'image') return { ...c, fit: Math.max(file.width / file.height / frame, (frame * file.height) / file.width) > 1.9 ? 'contain' : 'cover' }
       if (c.tracking) return { ...c, fit: 'cover', centred: true }
-      const path = found.get(c.mediaId)
-      if (!path) return c
+      const root = roots.get(c.mediaId)
+      const whole = root && found.get(root.id)
+      if (!whole) return c
+      const path = root.shift ? { ...whole, from: whole.from - root.shift, shots: whole.shots?.map(s => s - root.shift) } : whole
       // Where nobody is in the frame, the whole picture is shown on a blurred background.
       const boxes = path.boxes.length / 4
       return path.lost > boxes * path.step * 0.6 ? { ...c, fit: 'contain' } : { ...c, fit: 'cover', centred: true, tracking: path }
@@ -843,7 +868,7 @@ export async function reframe(aspect: Project['aspect'], label: string) {
     const next: Project = { ...project, id: uid(), name: `${project.name}, ${label}`, aspect, backdrop: 'blur', createdAt: now, updatedAt: now, tracks: project.tracks.map(t => ({ ...t, clips: t.clips.map(shape) })) }
     await api.saveProject(next)
     location.hash = `#/p/${next.id}`
-    notify(`Готово: это копия «${next.name}». Исходный проект не изменился.`)
+    notify(tr('Готово: это копия «{0}». Исходный проект не изменился.', next.name))
   } catch (error) {
     report(error)
   } finally {
@@ -897,7 +922,7 @@ async function whenReady(media: Media) {
   void watchMedia()
   while (mediaById(media.id)?.status === 'processing') await new Promise(r => setTimeout(r, 150))
   const ready = mediaById(media.id)
-  if (ready?.status !== 'ready') throw new Error(ready?.error ?? 'Не удалось подготовить файл.')
+  if (ready?.status !== 'ready') throw new Error(ready?.error ?? tr('Не удалось подготовить файл.'))
   return ready
 }
 

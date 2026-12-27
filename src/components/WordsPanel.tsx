@@ -10,9 +10,9 @@ import { heardVersion, loadPeaks, loadWords, loudnessOf, wordsOf } from '../soun
 import { cutTimes, notify, placeCaptions, report, useStore, writeDown } from '../store.ts'
 import { Check, Select, Slider } from './fields.tsx'
 import { LANGUAGES } from './languages.ts'
+import { decimal as comma, tr } from '../lang.ts'
 
 const talking = (track: Track) => track.clips.filter((c): c is MediaClip => c.type === 'media' && c.kind !== 'image')
-const comma = (v: number) => v.toFixed(1).replace('.', ',')
 
 // Kept outside, so that a visit to another panel does not lose the choice.
 let keptTrack = ''
@@ -34,7 +34,12 @@ export function WordsPanel() {
 
   const heard = (c: MediaClip) => media.find(m => m.id === c.mediaId)?.hasAudio
   const tracks = project.tracks.filter(t => !t.locked && talking(t).some(heard))
-  const track = tracks.find(t => t.id === trackId) ?? tracks.findLast(t => t.kind === 'video') ?? tracks[0]
+  /** How much a track looks like speech: recognised words tell it for sure, music under a voice or on the beat is not it. */
+  const speech = (t: Track) => {
+    const files = talking(t).flatMap(c => media.find(m => m.id === c.mediaId) ?? [])
+    return (files.some(m => m.spoken) ? 8 : 0) + (t.kind === 'video' ? 4 : 0) - (talking(t).some(c => c.duck !== undefined) ? 6 : 0) + (files.length > 1 ? 1 : 0)
+  }
+  const track = tracks.find(t => t.id === trackId) ?? tracks.toSorted((a, b) => speech(b) - speech(a))[0]
   const files = useMemo(() => [...new Set((track ? talking(track) : []).map(c => c.mediaId))].map(id => media.find(m => m.id === id)).filter(m => m?.hasAudio && m.status === 'ready').map(m => m!), [track, media])
   const silent = files.filter(m => !m.spoken)
   useEffect(() => {
@@ -56,7 +61,7 @@ export function WordsPanel() {
   const start = async () => {
     const abort = new AbortController()
     const list = silent.length ? silent : files
-    setJob({ progress: 0, stage: 'Готовлю звук', stop: () => abort.abort() })
+    setJob({ progress: 0, stage: tr('Готовлю звук'), stop: () => abort.abort() })
     try {
       for (const [i, m] of list.entries()) {
         const go = () => writeDown(m.id, language, (p, stage) => setJob({ progress: (i + p) / list.length, stage, stop: () => abort.abort() }), abort.signal)
@@ -66,7 +71,7 @@ export function WordsPanel() {
         })
         if (abort.signal.aborted) return
       }
-      if (list.every(m => !wordsOf(m.id)?.length)) notify('Речь не найдена.')
+      if (list.every(m => !wordsOf(m.id)?.length)) notify(tr('Речь не найдена.'))
     } catch (error) {
       if (!abort.signal.aborted) report(error)
     } finally {
@@ -74,7 +79,7 @@ export function WordsPanel() {
     }
   }
 
-  if (!track) return <p className="hint">Поставьте на таймлайн видео или запись с речью. Здесь появится текст: удалите слово, и оно вырежется из ролика.</p>
+  if (!track) return <p className="hint">{tr('Поставьте на таймлайн видео или запись с речью. Здесь появится текст: удалите слово, и оно вырежется из ролика.')}</p>
   const cut = (ranges: Range[]) => cutTimes(track.id, ranges, closer)
   const first = chosen && Math.min(chosen.from, chosen.to)
   const last = chosen && Math.max(chosen.from, chosen.to)
@@ -88,51 +93,51 @@ export function WordsPanel() {
 
   return (
     <>
-      {(silent.length > 0 || !words.length) && <Select label="Язык" value={language} onChange={setLanguage} options={LANGUAGES} />}
+      {(silent.length > 0 || !words.length) && <Select label={tr('Язык')} value={language} onChange={setLanguage} options={LANGUAGES} />}
       {job ? (
         <div className="job" role="status">
-          <span>{job.stage}… {job.progress > 0 && `${Math.round(job.progress * 100)}%`}</span>
+          <span>{tr(job.stage)}… {job.progress > 0 && `${Math.round(job.progress * 100)}%`}</span>
           <progress value={job.progress || undefined} />
-          <button type="button" className="quiet" onClick={job.stop}>Остановить</button>
+          <button type="button" className="quiet" onClick={job.stop}>{tr('Остановить')}</button>
         </div>
       ) : (silent.length > 0 || !words.length) && (
         <>
-          <button type="button" className="wide add" onClick={start}>{words.length ? 'Распознать новые клипы' : 'Распознать речь'}</button>
-          {!words.length && <p className="hint">Речь превратится в текст. Удаляйте слова, и они вырежутся из видео, а остальное сдвинется.</p>}
+          <button type="button" className="wide add" onClick={start}>{words.length ? tr('Распознать новые клипы') : tr('Распознать речь')}</button>
+          {!words.length && <p className="hint">{tr('Речь превратится в текст. Удаляйте слова, и они вырежутся из видео, а остальное сдвинется.')}</p>}
         </>
       )}
       {words.length > 0 && (
         <>
           <div className="trim-box">
-            <div className="sub-head"><h3 className="sub">Паузы</h3><small>{pauses.length ? `${pauses.length}, вместе ${comma(saved)} с` : 'не найдены'}</small></div>
-            <Slider label="Длиннее" unit="с" min={0.3} max={2} step={0.1} value={min} onChange={setMin} />
-            <button type="button" className="wide" disabled={!pauses.length} onClick={() => cut(pauseRanges(pauses))}>Убрать паузы</button>
+            <div className="sub-head"><h3 className="sub">{tr('Паузы')}</h3><small>{pauses.length ? tr('{0}, вместе {1} с', pauses.length, comma(saved)) : tr('не найдены')}</small></div>
+            <Slider label={tr('Длиннее')} unit={tr('с')} min={0.3} max={2} step={0.1} value={min} onChange={setMin} />
+            <button type="button" className="wide" disabled={!pauses.length} onClick={() => cut(pauseRanges(pauses))}>{tr('Убрать паузы')}</button>
           </div>
           {fillers.length > 0 && (
             <div className="trim-box">
-              <h3 className="sub">Лишние слова</h3>
+              <h3 className="sub">{tr('Лишние слова')}</h3>
               <div className="chips">
-                {fillers.map(f => <button type="button" key={f.name} aria-pressed={picked.includes(f)} onClick={() => toggle(f.name, f.safe)}>{f.name} <small>{f.places.length}</small></button>)}
+                {fillers.map(f => <button type="button" key={f.name} aria-pressed={picked.includes(f)} onClick={() => toggle(f.name, f.safe)}>{tr(f.name)} <small>{f.places.length}</small></button>)}
               </div>
-              <button type="button" className="wide" disabled={!picked.length} onClick={() => cut(picked.flatMap(f => f.places.map(p => wordRange(words, p[0], p.at(-1)!))))}>Вырезать отмеченные</button>
+              <button type="button" className="wide" disabled={!picked.length} onClick={() => cut(picked.flatMap(f => f.places.map(p => wordRange(words, p[0], p.at(-1)!))))}>{tr('Вырезать отмеченные')}</button>
             </div>
           )}
           <Transcript words={words} pauses={pauses} first={first} last={last} onChoose={setChosen} onRemove={removeChosen} onPause={i => cut(pauseRanges([pauses[i]]))} />
           {first !== null && last !== null && (
             <div className="words-bar">
-              <button type="button" className="primary" onClick={removeChosen}>Вырезать {last > first ? `слов: ${last - first + 1}` : 'слово'}</button>
-              <button type="button" className="quiet" onClick={() => setChosen(null)}>Снять</button>
+              <button type="button" className="primary" onClick={removeChosen}>{tr('Вырезать')} {last > first ? tr('слов: {0}', last - first + 1) : tr('слово')}</button>
+              <button type="button" className="quiet" onClick={() => setChosen(null)}>{tr('Снять')}</button>
             </div>
           )}
-          <Check label="Чередовать крупность" value={closer} onChange={setCloser} />
-          <p className="hint">Каждый второй кусок станет чуть крупнее, и склейки будут выглядеть как смена камеры. Включите до вырезания.</p>
+          <Check label={tr('Чередовать крупность')} value={closer} onChange={setCloser} />
+          <p className="hint">{tr('Каждый второй кусок станет чуть крупнее, и склейки будут выглядеть как смена камеры. Включите до вырезания.')}</p>
           <button type="button" className="wide" onClick={() => {
             placeCaptions(words, 4, CAPTION_PRESETS[1].style, Math.min(...track.clips.map(c => c.start)), Math.max(...track.clips.map(clipEnd)))
             useStore.setState({ panel: 'captions' })
-          }}>Сделать субтитры из этого текста</button>
+          }}>{tr('Сделать субтитры из этого текста')}</button>
         </>
       )}
-      {tracks.length > 1 && <Select label="Дорожка с речью" value={track.id} onChange={setTrackId} options={tracks.map(t => [t.id, `${t.name} ${project.tracks.indexOf(t) + 1}`])} />}
+      {tracks.length > 1 && <Select label={tr('Дорожка с речью')} value={track.id} onChange={setTrackId} options={tracks.map(t => [t.id, media.find(m => m.id === talking(t).find(heard)?.mediaId)?.name ?? tr(t.name)])} />}
     </>
   )
 }
@@ -211,10 +216,10 @@ function Transcript({ words, pauses, first, last, onChoose, onRemove, onPause }:
   const chips = useMemo(() => new Map(pauses.map((p, i) => [p.before, { ...p, i }])), [pauses])
   const chip = (before: number) => {
     const p = chips.get(before)
-    return p && <button type="button" className="pause" data-noisy={p.noisy || undefined} title={p.noisy ? 'Здесь есть звук, но не слово. Щёлкните, чтобы вырезать' : 'Пауза. Щёлкните, чтобы вырезать'} onClick={() => onPause(p.i)}>{comma(p.end - p.start)}</button>
+    return p && <button type="button" className="pause" data-noisy={p.noisy || undefined} title={p.noisy ? tr('Здесь есть звук, но не слово. Щёлкните, чтобы вырезать') : tr('Пауза. Щёлкните, чтобы вырезать')} onClick={() => onPause(p.i)}>{comma(p.end - p.start)}</button>
   }
   return (
-    <div className="transcript" ref={box} tabIndex={0} role="group" aria-label="Текст" onPointerDown={onDown} onClick={onTap} onKeyDown={e => {
+    <div className="transcript" ref={box} tabIndex={0} role="group" aria-label={tr('Текст')} onPointerDown={onDown} onClick={onTap} onKeyDown={e => {
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         e.stopPropagation()

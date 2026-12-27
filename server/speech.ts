@@ -6,6 +6,7 @@ import type { Voice } from '../shared/types.ts'
 import { runWorker } from './derive.ts'
 import { importMedia } from './media.ts'
 import { paths } from './paths.ts'
+import { say } from './say.ts'
 
 // The model reads Russian, Ukrainian and English with every voice and finds the language by itself.
 const VOICES: Voice[] = [
@@ -23,7 +24,7 @@ export async function speak(text: string, voiceId: string, speed: number) {
     await writeFile(`${base}.txt`, text)
     await runWorker('speech-worker.ts', [`${base}.txt`, `${base}.wav`, voice.id, String(speed)], () => {})
     const words = text.replace(/\s+/g, ' ').trim()
-    return await importMedia(`${voice.name}: ${words.length > 40 ? words.slice(0, 40) + '…' : words.replace(/[.\s]+$/, '')}.wav`, createReadStream(`${base}.wav`))
+    return await importMedia(`${voice.name.replace('Мужской', say('Мужской', 'Male')).replace('Женский', say('Женский', 'Female'))}: ${words.length > 40 ? words.slice(0, 40) + '…' : words.replace(/[.\s]+$/, '')}.wav`, createReadStream(`${base}.wav`))
   } finally {
     await Promise.all(['txt', 'wav'].map(e => rm(`${base}.${e}`, { force: true })))
   }

@@ -9,6 +9,7 @@ import { loadLuts } from '../luts.ts'
 import { hasCutout, pictureUrl } from '../parts.ts'
 import { drawFrame, visibleClips, type Source } from './compositor.ts'
 import { loadMotion } from './steady.ts'
+import { tr } from '../lang.ts'
 
 export type Codec = 'avc' | 'hevc'
 export type Quality = 'small' | 'good' | 'best'
@@ -46,8 +47,8 @@ class ClipReader {
   static async open(clip: MediaClip, media: Media | undefined, times: number[]) {
     const input = new Input({ source: new UrlSource(new URL(pictureUrl(clip, media), location.href)), formats: ALL_FORMATS })
     const track = await input.getPrimaryVideoTrack()
-    if (!track) throw new Error('В файле нет видеодорожки')
-    if (!(await track.canDecode())) throw new Error('Браузер не может прочитать это видео')
+    if (!track) throw new Error(tr('В файле нет видеодорожки'))
+    if (!(await track.canDecode())) throw new Error(tr('Браузер не может прочитать это видео'))
     const first = await track.getFirstTimestamp()
     // The small shift keeps rounding from picking the previous frame.
     const at = times.map(t => Math.max(first, sourceTime(clip, t) + 0.002))
@@ -147,13 +148,13 @@ export async function exportProject(project: Project, media: Media[], o: ExportO
           readers.delete(clipId)
         }
       }
-      if (i % 5 === 0) onProgress((i / total) * 0.95, 'Собираю кадры')
+      if (i % 5 === 0) onProgress((i / total) * 0.95, tr('Собираю кадры'))
     }
     await output.finalize()
-    onProgress(0.96, 'Свожу звук')
+    onProgress(0.96, tr('Свожу звук'))
     signal.throwIfAborted()
     const result = await api.finishExport(id, project, o.codec)
-    onProgress(1, 'Готово')
+    onProgress(1, tr('Готово'))
     return { ...result, width, height }
   } catch (error) {
     if (output.state === 'started') await output.cancel().catch(() => {})

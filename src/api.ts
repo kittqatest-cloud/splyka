@@ -1,5 +1,6 @@
 import type { SmoothPlan } from '../shared/smooth.ts'
 import type { Beats, ModelId, Transcript, ModelState, PhoneAccess, RenderJob, RenderOptions, Derived, ImportResult, Media, MediaClip, Project, ProjectSummary, StorageReport, TrackJob, TranscribeJob, Voice } from '../shared/types.ts'
+import { lang, tr } from './lang.ts'
 
 /** A click on an object: shares of the picture from its top left corner. */
 export interface Click {
@@ -30,16 +31,16 @@ async function call<T>(method: string, url: string, body?: BodyInit | object, he
   const raw = body instanceof Blob || body instanceof Uint8Array
   const res = await fetch(url, {
     method,
-    headers: { 'x-skleyka': '1', ...(body && !raw ? { 'content-type': 'application/json' } : {}), ...headers },
+    headers: { 'x-skleyka': '1', 'x-lang': lang, ...(body && !raw ? { 'content-type': 'application/json' } : {}), ...headers },
     body: raw ? (body as BodyInit) : body ? JSON.stringify(body) : undefined,
   }).catch(() => {
-    throw new Error('Сервер не отвечает. Проверьте, что Splyka запущена.')
+    throw new Error(tr('Сервер не отвечает. Проверьте, что Splyka запущена.'))
   })
   if (!res.ok) {
     const problem = await res.json().catch(() => null)
     // The action is repeated once the missing part is here.
     if (problem?.need && (await askModel(problem.need))) return call(method, url, body, headers)
-    throw Object.assign(new Error(problem?.error ?? `Ошибка ${res.status}`), { status: res.status })
+    throw Object.assign(new Error(problem?.error ?? tr('Ошибка {0}', res.status)), { status: res.status })
   }
   return res.json()
 }
@@ -59,8 +60,8 @@ export const api = {
     request.setRequestHeader('content-type', 'application/octet-stream')
     request.responseType = 'json'
     request.upload.onprogress = e => onProgress(e.total ? e.loaded / e.total : 0)
-    request.onerror = () => reject(new Error(`Не удалось передать «${file.name}». Проверьте связь и попробуйте ещё раз.`))
-    request.onload = () => (request.status < 300 ? resolve(request.response) : reject(new Error(request.response?.error ?? `Ошибка ${request.status}`)))
+    request.onerror = () => reject(new Error(tr('Не удалось передать «{0}». Проверьте связь и попробуйте ещё раз.', file.name)))
+    request.onload = () => (request.status < 300 ? resolve(request.response) : reject(new Error(request.response?.error ?? tr('Ошибка {0}', request.status))))
     request.send(file)
   }),
   removeMedia: (id: string) => call('DELETE', `/api/media/${id}`),
@@ -102,6 +103,7 @@ export const api = {
   cancelExport: (id: string) => call('DELETE', `/api/export/${id}`),
   phone: () => call<PhoneAccess>('GET', '/api/phone'),
   startPhone: () => call<PhoneAccess>('POST', '/api/phone'),
+  keepPhone: (always: boolean) => call<PhoneAccess>('PUT', '/api/phone', { always }),
   stopPhone: (forget = false) => call<PhoneAccess>('DELETE', `/api/phone${forget ? '?forget=1' : ''}`),
   startRender: (projectId: string, options: RenderOptions) => call<RenderJob>('POST', '/api/render', { projectId, options }),
   renderJob: (id: string) => call<RenderJob>('GET', `/api/render/${id}`),

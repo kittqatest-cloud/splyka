@@ -1,7 +1,8 @@
-// Access from a phone in the same home network. Off until the user turns it on, and off again after a restart.
+// Access from a phone in the same home network. Off until the user turns it on, and off again after a restart
+// unless the user asked to open it at every start.
 // A phone gets in with a one-time code from the screen of this computer and then keeps a cookie.
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type RequestListener, type Server } from 'node:http'
 import { networkInterfaces } from 'node:os'
 import { createSocket } from 'node:dgram'
@@ -54,12 +55,19 @@ const findMain = () => new Promise<void>(done => {
 })
 
 export const isPhoneOn = () => server !== null
+/** A phone worked with the editor a moment ago. */
+export const isPhoneHere = () => server !== null && Date.now() - seen < 5 * 60_000
+
+const always = join(paths.data, 'phone-always')
+export const opensAtStart = () => existsSync(always)
+export const keepPhone = (on: boolean) => (on ? writeFileSync(always, '') : rmSync(always, { force: true }))
+
 export async function phoneAccess(): Promise<PhoneAccess> {
   if (server) {
     await findMain()
     if (Date.now() > code.until) newCode()
   }
-  return { on: server !== null, port, code: server ? code.value : '', addresses: server ? addresses() : [], phones: Object.keys(phones).length, seen: Date.now() - seen < 60_000 }
+  return { on: server !== null, port, code: server ? code.value : '', addresses: server ? addresses() : [], always: opensAtStart(), phones: Object.keys(phones).length, seen: Date.now() - seen < 60_000 }
 }
 
 export async function startPhone(app: RequestListener) {
@@ -121,18 +129,20 @@ export function guardPhone(req: Request, res: Response, next: NextFunction, read
   res.setHeader('referrer-policy', 'no-referrer')
   if (req.path === '/pair') {
     if (req.method === 'POST') return readJson(req, res, () => pair(req, res))
-    return void res.type('html').send(PAGE)
+    return void res.type('html').send(page(!/^\s*(ru|uk|be)\b/i.test(req.headers['accept-language'] ?? 'ru')))
   }
+  // The Home Screen of a phone asks for the picture without the cookie.
+  if (reading && req.path === '/icon.png') return next()
   if (!known(req)) return void (reading && req.path === '/' ? res.redirect('/pair') : res.status(401).json({ error: 'Телефон не подключён. Откройте Splyka на компьютере и отсканируйте код.' }))
   if (FORBIDDEN.test(req.path)) return void res.status(403).json({ error: 'Это можно сделать только на компьютере.' })
   seen = Date.now()
   next()
 }
 
-const PAGE = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Splyka</title>
+const page = (english: boolean) => `<!doctype html><html lang="${english ? 'en' : 'ru'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Splyka</title><link rel="apple-touch-icon" href="/icon.png">
 <style>:root{color-scheme:dark}*{box-sizing:border-box;margin:0}body{min-height:100dvh;display:grid;place-content:center;gap:16px;padding:28px;background:#0f1011;color:#f0eee9;font:17px/1.45 system-ui,sans-serif;text-align:center}
 h1{font-size:30px}p{color:#a2a5a7;max-width:32ch;margin:auto}input{width:100%;padding:15px;border:0;border-radius:12px;background:#26282b;color:inherit;font:600 24px/1 ui-monospace,monospace;letter-spacing:.16em;text-align:center}
 button{width:100%;padding:16px;border:0;border-radius:12px;background:#f5b83d;color:#201703;font:700 18px/1 system-ui}button:disabled{opacity:.5}#e{color:#ff8d74;min-height:1.5em}:focus-visible{outline:3px solid #f5b83d;outline-offset:3px}</style></head>
-<body><h1>Splyka</h1><p>Подключите телефон к редактору на компьютере.</p><form><label><p style="margin-bottom:8px">Код с экрана компьютера</p><input name="code" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="9" required></label><p id="e" role="alert"></p><button>Подключить</button></form>
+<body><h1>Splyka</h1><p>${english ? 'Connect the phone to the editor on the computer.' : 'Подключите телефон к редактору на компьютере.'}</p><form><label><p style="margin-bottom:8px">${english ? 'Code from the computer screen' : 'Код с экрана компьютера'}</p><input name="code" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="9" required></label><p id="e" role="alert"></p><button>${english ? 'Connect' : 'Подключить'}</button></form>
 <script>const f=document.forms[0],e=document.getElementById('e');f.code.value=location.hash.slice(1);history.replaceState(null,'','/pair')
-f.onsubmit=async v=>{v.preventDefault();const b=f.querySelector('button');b.disabled=true;e.textContent='';try{const r=await fetch('/pair',{method:'POST',headers:{'x-skleyka':'1','content-type':'application/json'},body:JSON.stringify({code:f.code.value})});if(r.ok)return location.replace('/');e.textContent=(await r.json()).error}catch{e.textContent='Компьютер не отвечает.'}b.disabled=false}</script></body></html>`
+f.onsubmit=async v=>{v.preventDefault();const b=f.querySelector('button');b.disabled=true;e.textContent='';try{const r=await fetch('/pair',{method:'POST',headers:{'x-skleyka':'1','content-type':'application/json'},body:JSON.stringify({code:f.code.value})});if(r.ok)return location.replace('/');e.textContent=${english ? "'Wrong code. See the new one on the computer screen.'" : '(await r.json()).error'}}catch{e.textContent='${english ? 'The computer does not answer.' : 'Компьютер не отвечает.'}'}b.disabled=false}</script></body></html>`

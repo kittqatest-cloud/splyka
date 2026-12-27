@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ModelState } from '../../shared/types.ts'
 import { api, modelRequest } from '../api.ts'
+import { tr } from '../lang.ts'
 
 /** Offers to download a part of the program that is needed for the first time. The action goes on when it is ready. */
 export function ModelDialog({ request }: { request: NonNullable<ReturnType<typeof modelRequest.get>> }) {
@@ -29,13 +30,13 @@ export function ModelDialog({ request }: { request: NonNullable<ReturnType<typeo
       e.preventDefault()
       close()
     }}>
-      <h2>{loading ? 'Скачиваю' : 'Нужно скачать'}</h2>
-      <p><b>{model?.name ?? '…'}</b>{model && `, ${model.size} МБ`}</p>
-      {loading ? <><progress value={model.progress} /><p>{Math.floor(model.progress * 100)}%</p></> : <p className="hint">Скачивается один раз и остаётся на этом компьютере. Потом начатое действие продолжится само.</p>}
-      {(error || model?.error) && <p className="error">{error || model?.error}</p>}
+      <h2>{loading ? tr('Скачиваю') : tr('Нужно скачать')}</h2>
+      <p><b>{model ? tr(model.name) : '…'}</b>{model && tr(', {0} МБ', model.size)}</p>
+      {loading ? <><progress value={model.progress} /><p>{Math.floor(model.progress * 100)}%</p></> : <p className="hint">{tr('Скачивается один раз и остаётся на этом компьютере. Потом начатое действие продолжится само.')}</p>}
+      {(error || model?.error) && <p className="error">{tr(error || model?.error || '')}</p>}
       <footer>
-        <button type="button" onClick={close}>{loading ? 'Остановить' : 'Не сейчас'}</button>
-        {!loading && <button type="button" className="primary" disabled={!model} onClick={() => api.fetchModel(request.id).then(setModel, e => setError(String(e.message)))}>Скачать</button>}
+        <button type="button" onClick={close}>{loading ? tr('Остановить') : tr('Не сейчас')}</button>
+        {!loading && <button type="button" className="primary" disabled={!model} onClick={() => api.fetchModel(request.id).then(setModel, e => setError(String(e.message)))}>{tr('Скачать')}</button>}
       </footer>
     </dialog>
   )

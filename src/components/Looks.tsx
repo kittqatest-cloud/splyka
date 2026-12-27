@@ -5,6 +5,7 @@ import { player } from '../engine/player.ts'
 import { LOOKS, plainGrade } from '../presets.ts'
 import { setClip } from '../store.ts'
 import { Section, Slider } from './fields.tsx'
+import { tr } from '../lang.ts'
 
 const WIDTH = 116
 const HEIGHT = 66
@@ -41,7 +42,7 @@ export function ColorSettings({ clip }: { clip: MediaClip }) {
     <Slider label={label} factor={100} min={min} max={100} value={grade[key]} onChange={v => setClip(clip.id, { color: { ...grade, [key]: v } }, key)} />
   return (
     <>
-      <Section title="Стиль">
+      <Section title={tr('Стиль')}>
         <div className="presets looks" ref={list}>
           {LOOKS.map(l => (
             <button type="button" key={l.name} className="preset" aria-pressed={same(l.grade)} onClick={() => setClip(clip.id, { color: l.grade })}>
@@ -50,22 +51,22 @@ export function ColorSettings({ clip }: { clip: MediaClip }) {
           ))}
         </div>
       </Section>
-      <Section title="Свет">
-        {row('Яркость', 'exposure')}
-        {row('Контраст', 'contrast')}
-        {row('Светлые места', 'highlights')}
-        {row('Тени', 'shadows')}
-        {row('Дымка', 'fade', 0)}
+      <Section title={tr('Свет')}>
+        {row(tr('Яркость'), 'exposure')}
+        {row(tr('Контраст'), 'contrast')}
+        {row(tr('Светлые места'), 'highlights')}
+        {row(tr('Тени'), 'shadows')}
+        {row(tr('Дымка'), 'fade', 0)}
       </Section>
-      <Section title="Цвет">
-        {row('Насыщенность', 'saturation')}
-        {row('Теплота', 'temperature')}
-        {row('Оттенок', 'tint')}
-        {row('Бирюза и оранж', 'split', 0)}
+      <Section title={tr('Цвет')}>
+        {row(tr('Насыщенность'), 'saturation')}
+        {row(tr('Теплота'), 'temperature')}
+        {row(tr('Оттенок'), 'tint')}
+        {row(tr('Бирюза и оранж'), 'split', 0)}
       </Section>
-      <Section title="Детали">
-        {row('Резкость', 'sharpen', 0)}
-        {row('Тёмные края', 'vignette', 0)}
+      <Section title={tr('Детали')}>
+        {row(tr('Резкость'), 'sharpen', 0)}
+        {row(tr('Тёмные края'), 'vignette', 0)}
       </Section>
     </>
   )

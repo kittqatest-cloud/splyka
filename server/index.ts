@@ -1,3 +1,4 @@
+import { rememberLang } from './say.ts'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -15,7 +16,7 @@ import { fetchModel, hasModel, isModel, modelIds, modelState, needModel, stopMod
 import { beatsOf, readWords } from './notes.ts'
 import { lookAt, stopLooking } from './object.ts'
 import { paths } from './paths.ts'
-import { forgetPhones, guardPhone, isPhone, phoneAccess, startPhone, stopPhone } from './phone.ts'
+import { forgetPhones, guardPhone, isPhone, keepPhone, opensAtStart, phoneAccess, startPhone, stopPhone } from './phone.ts'
 import { pickFiles } from './pick.ts'
 import { finish, getRender, reportRender, startRender } from './render.ts'
 import { listVoices, speak } from './speech.ts'
@@ -32,6 +33,7 @@ const ID = /^[a-z0-9-]{4,40}$/
 // The editor is for this computer, and for a phone the user lets in (see phone.ts). The Host check stops other sites from reaching it through DNS,
 // and the custom header makes browsers refuse cross-site writes.
 const json = express.json({ limit: '50mb' })
+app.use(rememberLang)
 app.use((req, res, next) => {
   if (isPhone(req)) return guardPhone(req, res, next, json)
   const host = (req.headers.host ?? '').replace(/:\d+$/, '')
@@ -64,6 +66,10 @@ app.post('/api/window', (_req, res) => {
 app.get('/api/phone', async (_req, res) => void res.json(await phoneAccess()))
 app.post('/api/phone', async (_req, res) => {
   await startPhone(app)
+  res.json(await phoneAccess())
+})
+app.put('/api/phone', json, async (req, res) => {
+  keepPhone(req.body?.always === true)
   res.json(await phoneAccess())
 })
 app.delete('/api/phone', async (req, res) => {
@@ -381,3 +387,5 @@ app.use((error: Error & { status?: number; need?: string }, _req: Request, res: 
 
 loadLibrary()
 app.listen(PORT, '127.0.0.1', () => console.log(`Splyka: http://localhost:${PORT}`))
+// The user asked for it, and only phones that were let in before get through without a new code.
+if (opensAtStart()) startPhone(app).catch(error => console.error(error))

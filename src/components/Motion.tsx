@@ -7,6 +7,7 @@ import { SPEED_CURVES } from '../presets.ts'
 import { changeClip, clipTime, easeKeys, setPace } from '../store.ts'
 import { Select, Slider } from './fields.tsx'
 import { IconButton } from './Icon.tsx'
+import { tr } from '../lang.ts'
 
 // During playback a few updates a second are enough for the numbers.
 const moment = () => (player.playing ? Math.floor(player.time * 6) / 6 : player.time)
@@ -42,7 +43,7 @@ export function AnimatedSlider({ clip, prop, plain, ...slider }: AnimatedProps) 
     <Slider {...slider} value={valueAt(clip, prop, local)}>
       {!plain && (
         <button type="button" className="key" data-used={!!clip.keys?.[prop] || undefined} aria-pressed={on} disabled={!covers(clip)}
-          title={on ? 'Убрать ключ' : 'Поставить ключ'} aria-label={`${slider.label}: ${on ? 'убрать ключ' : 'поставить ключ'}`} onClick={() => toggleKeys(clip, [prop], local)} />
+          title={on ? tr('Убрать ключ') : tr('Поставить ключ')} aria-label={`${slider.label}: ${on ? tr('убрать ключ') : tr('поставить ключ')}`} onClick={() => toggleKeys(clip, [prop], local)} />
       )}
     </Slider>
   )
@@ -59,16 +60,16 @@ export function KeyBar({ clip, props, hint }: { clip: Clip; props: Animated[]; h
   return (
     <>
       <div className="row">
-        <span>Ключевые кадры</span>
+        <span>{tr('Ключевые кадры')}</span>
         <div className="key-bar">
-          <IconButton icon="back" size={15} label="К предыдущему ключу" disabled={back === undefined} onClick={() => player.seek(clip.start + back!)} />
-          <button type="button" className="key" data-used={times.length > 0 || undefined} aria-pressed={all} disabled={!covers(clip)} title={all ? 'Убрать ключи' : 'Поставить ключ'} aria-label={all ? 'Убрать ключи' : 'Поставить ключ'}
+          <IconButton icon="back" size={15} label={tr('К предыдущему ключу')} disabled={back === undefined} onClick={() => player.seek(clip.start + back!)} />
+          <button type="button" className="key" data-used={times.length > 0 || undefined} aria-pressed={all} disabled={!covers(clip)} title={all ? tr('Убрать ключи') : tr('Поставить ключ')} aria-label={all ? tr('Убрать ключи') : tr('Поставить ключ')}
             onClick={() => toggleKeys(clip, props, local)} />
-          <IconButton icon="next" size={15} label="К следующему ключу" disabled={next === undefined} onClick={() => player.seek(clip.start + next!)} />
+          <IconButton icon="next" size={15} label={tr('К следующему ключу')} disabled={next === undefined} onClick={() => player.seek(clip.start + next!)} />
         </div>
       </div>
       {!times.length && <p className="hint">{hint}</p>}
-      {here && next !== undefined && <Select<Ease> label="До следующего ключа" value={here.ease} onChange={ease => easeKeys(clip.id, local, ease)} options={[['smooth', 'Плавно'], ['linear', 'Ровно'], ['hold', 'Скачком']]} />}
+      {here && next !== undefined && <Select<Ease> label={tr('До следующего ключа')} value={here.ease} onChange={ease => easeKeys(clip.id, local, ease)} options={[['smooth', tr('Плавно')], ['linear', tr('Ровно')], ['hold', tr('Скачком')]]} />}
     </>
   )
 }
@@ -150,7 +151,7 @@ export function SpeedCurve({ clip }: { clip: MediaClip }) {
           replace(c.points.map(([share, v]) => ({ s: from + share * (to - from), v })))
         }}>{c.name}</button>)}
       </div>
-      <svg ref={svg} className="curve" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label="Кривая скорости" onDoubleClick={e => {
+      <svg ref={svg} className="curve" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label={tr('Кривая скорости')} onDoubleClick={e => {
         const at = place(e)
         if (points.some(p => Math.abs(p.s - at.s) < 0.05)) return
         replace([...points, { s: at.s, v: speedAt(clip, at.s) }].sort((a, b) => a.s - b.s))
@@ -159,16 +160,16 @@ export function SpeedCurve({ clip }: { clip: MediaClip }) {
         <path className="line" d={line} />
         <path className="now" d={`M${toX(now)} 0V${HEIGHT}`} />
         {points.map((p, i) => inside(p) && (
-          <circle key={i} cx={clamp(toX(p.s), 5, WIDTH - 5)} cy={toY(p.v)} r="5" tabIndex={0} role="slider" aria-label={`Точка ${i + 1}`} aria-valuenow={p.v} aria-valuemin={MIN} aria-valuemax={MAX} aria-valuetext={`${p.v}x`}
+          <circle key={i} cx={clamp(toX(p.s), 5, WIDTH - 5)} cy={toY(p.v)} r="5" tabIndex={0} role="slider" aria-label={tr('Точка {0}', i + 1)} aria-valuenow={p.v} aria-valuemin={MIN} aria-valuemax={MAX} aria-valuetext={`${p.v}x`}
             data-chosen={chosen === i || undefined} onFocus={() => setChosen(i)} onPointerDown={e => drag(e, i)} onDoubleClick={e => e.stopPropagation()} onKeyDown={e => onKey(e, i)} />
         ))}
       </svg>
       {point && inside(point) ? (
         <>
-          <Slider label="Скорость в точке" unit="x" min={MIN} max={MAX} step={0.05} value={point.v} onChange={v => move(chosen!, point.s, v)} />
-          <button type="button" className="quiet" disabled={points.length <= 2} onClick={() => remove(chosen!)}>Удалить точку</button>
+          <Slider label={tr('Скорость в точке')} unit="x" min={MIN} max={MAX} step={0.05} value={point.v} onChange={v => move(chosen!, point.s, v)} />
+          <button type="button" className="quiet" disabled={points.length <= 2} onClick={() => remove(chosen!)}>{tr('Удалить точку')}</button>
         </>
-      ) : <p className="hint">Двигайте точки. Двойной щелчок по графику добавляет новую.</p>}
+      ) : <p className="hint">{tr('Двигайте точки. Двойной щелчок по графику добавляет новую.')}</p>}
     </>
   )
 }

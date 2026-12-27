@@ -1,6 +1,7 @@
 // Colour and masks, done by one shader. Works on premultiplied pixels, so transparent pictures keep clean edges.
 import type { ChromaKey, Effect, EffectKind, Grade, Lut, Mask, MaskShape } from '../../shared/types.ts'
 import { lutTable } from '../luts.ts'
+import { tr } from '../lang.ts'
 
 const VERTEX = `#version 300 es
 out vec2 uv;
@@ -221,7 +222,7 @@ let engine: Engine | null = null
 function start(): Engine {
   const canvas = document.createElement('canvas')
   const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false })
-  if (!gl) throw new Error('Браузер не дал доступ к видеокарте, а она нужна для масок и цвета. Включите аппаратное ускорение в настройках браузера.')
+  if (!gl) throw new Error(tr('Браузер не дал доступ к видеокарте, а она нужна для масок и цвета. Включите аппаратное ускорение в настройках браузера.'))
   canvas.addEventListener('webglcontextlost', () => (engine = null))
   const program = gl.createProgram()
   for (const [type, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {

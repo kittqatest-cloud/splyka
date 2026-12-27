@@ -5,6 +5,7 @@ import { Home } from './components/Home.tsx'
 import { ModelDialog } from './components/ModelDialog.tsx'
 import { StorageDialog } from './components/StorageDialog.tsx'
 import { closeProject, leaveProject, openProject, report, useStore } from './store.ts'
+import { tr } from './lang.ts'
 
 const idFromHash = () => /^#\/p\/([\w-]+)$/.exec(location.hash)?.[1]
 
@@ -45,7 +46,7 @@ export function App() {
           <div>
             <b>{work.text}</b>
             <progress value={work.progress || undefined} />
-            <button type="button" onClick={work.stop}>Остановить</button>
+            <button type="button" onClick={work.stop}>{tr('Остановить')}</button>
           </div>
         </div>
       )}

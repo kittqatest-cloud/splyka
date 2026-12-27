@@ -5,12 +5,13 @@ import { mediaUrl } from '../api.ts'
 import { player } from '../engine/player.ts'
 import { duckAt, heardVersion, loadPeaks } from '../sound.ts'
 import {
-  addMedia, addTrack, dragKeys, duplicateSelected, edit, mediaById, moveClips, redo, removeMarker, removeSelected, removeTrack, splitAtPlayhead,
+  addMedia, addTrack, dragKeys, duplicateSelected, edit, mediaById, moveClips, placeTrack, redo, removeMarker, removeSelected, removeTrack, splitAtPlayhead,
   toggleMarker, toggleTrack, trackKindFor, undo, updateClip, useStore,
 } from '../store.ts'
 import { ClipMenu } from './ClipMenu.tsx'
 import { clock } from './fields.tsx'
 import { Icon, IconButton } from './Icon.tsx'
+import { tr } from '../lang.ts'
 
 export const MEDIA_DRAG = 'application/x-skleyka-media'
 const LANE = 58
@@ -47,6 +48,30 @@ export function Timeline({ children }: { children?: ReactNode }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const [dropLane, setDropLane] = useState<string | null>(null)
+  const [lifted, setLifted] = useState<{ id: string; to: number } | null>(null)
+  /** Drags a track by its name to another place. */
+  const onHead = (e: PointerEvent<HTMLDivElement>, track: Track) => {
+    if (track.kind === 'audio' || e.button !== 0 || (e.target as Element).closest('button')) return
+    const heads = [...e.currentTarget.parentElement!.querySelectorAll<HTMLElement>('.head[data-picture]')]
+    const from = e.clientY
+    let to = -1
+    const move = (ev: globalThis.PointerEvent) => {
+      if (to < 0 && Math.abs(ev.clientY - from) < 5) return
+      to = heads.findIndex(h => ev.clientY < h.getBoundingClientRect().bottom)
+      if (to < 0) to = heads.length - 1
+      setLifted({ id: track.id, to })
+    }
+    const stop = (ev: globalThis.PointerEvent) => {
+      removeEventListener('pointermove', move)
+      removeEventListener('pointerup', stop)
+      removeEventListener('pointercancel', stop)
+      setLifted(null)
+      if (to >= 0 && ev.type === 'pointerup') placeTrack(track.id, to)
+    }
+    addEventListener('pointermove', move)
+    addEventListener('pointerup', stop)
+    addEventListener('pointercancel', stop)
+  }
   const total = projectDuration(project)
   const width = Math.max(view.width, (total + 12) * zoom)
 
@@ -257,41 +282,49 @@ export function Timeline({ children }: { children?: ReactNode }) {
 
   const moving = drag && findClip(project, drag.ids[0])
   return (
-    <section className="timeline" aria-label="Таймлайн">
+    <section className="timeline" aria-label={tr('Таймлайн')}>
       {children}
       <div className="toolbar">
         <div>
-          <IconButton icon="undo" label="Отменить (Ctrl+Z)" onClick={undo} disabled={!canUndo} />
-          <IconButton icon="redo" label="Повторить (Ctrl+Shift+Z)" onClick={redo} disabled={!canRedo} />
+          <IconButton icon="undo" label={tr('Отменить (Ctrl+Z)')} onClick={undo} disabled={!canUndo} />
+          <IconButton icon="redo" label={tr('Повторить (Ctrl+Shift+Z)')} onClick={redo} disabled={!canRedo} />
           <i className="divider" />
-          <IconButton icon="split" label="Разрезать под курсором (S)" onClick={splitAtPlayhead} disabled={!total} />
-          <IconButton icon="flag" label="Метка под курсором (M)" onClick={toggleMarker} disabled={!total} />
-          <IconButton icon="copy" label="Дублировать (Ctrl+D)" onClick={duplicateSelected} disabled={!selection.length} />
-          <IconButton icon="trash" label="Удалить (Delete)" onClick={() => removeSelected(false)} disabled={!selection.length} />
-          <IconButton icon="ripple" label="Удалить и сдвинуть остальное (Shift+Delete)" onClick={() => removeSelected(true)} disabled={!selection.length} />
+          <IconButton icon="split" label={tr('Разрезать под курсором (S)')} onClick={splitAtPlayhead} disabled={!total} />
+          <IconButton icon="flag" label={tr('Метка под курсором (M)')} onClick={toggleMarker} disabled={!total} />
+          <IconButton icon="copy" label={tr('Дублировать (Ctrl+D)')} onClick={duplicateSelected} disabled={!selection.length} />
+          <IconButton icon="trash" label={tr('Удалить (Delete)')} onClick={() => removeSelected(false)} disabled={!selection.length} />
+          <IconButton icon="ripple" label={tr('Удалить и сдвинуть остальное (Shift+Delete)')} onClick={() => removeSelected(true)} disabled={!selection.length} />
         </div>
-        <button type="button" className="settings-button" onClick={() => useStore.setState(s => ({ sheet: s.sheet === 'settings' ? null : 'settings' }))}><Icon name="settings" size={17} />{selection.length ? 'Настроить' : 'Ролик'}</button>
+        <button type="button" className="settings-button" onClick={() => useStore.setState(s => ({ sheet: s.sheet === 'settings' ? null : 'settings' }))}><Icon name="settings" size={17} />{selection.length ? tr('Настроить') : tr('Ролик')}</button>
         <div>
-          <IconButton icon="magnet" label="Прилипание к краям клипов" pressed={snapping} onClick={() => useStore.setState({ snapping: !snapping })} />
-          <input type="range" aria-label="Масштаб таймлайна" min={Math.log(1.5)} max={Math.log(600)} step={0.01} value={Math.log(zoom)} onChange={e => zoomTo(Math.exp(Number(e.target.value)))} />
-          <button type="button" className="quiet" onClick={fit}>Весь ролик</button>
+          <IconButton icon="magnet" label={tr('Прилипание к краям клипов')} pressed={snapping} onClick={() => useStore.setState({ snapping: !snapping })} />
+          <input type="range" aria-label={tr('Масштаб таймлайна')} min={Math.log(1.5)} max={Math.log(600)} step={0.01} value={Math.log(zoom)} onChange={e => zoomTo(Math.exp(Number(e.target.value)))} />
+          <button type="button" className="quiet" onClick={fit}>{tr('Весь ролик')}</button>
         </div>
       </div>
 
       <div className="tracks">
         <div className="heads">
           <div className="ruler-corner">
-            <button type="button" className="quiet" onClick={() => addTrack('video')}><Icon name="plus" size={13} />Видео</button>
-            <button type="button" className="quiet" onClick={() => addTrack('audio')}><Icon name="plus" size={13} />Звук</button>
+            <button type="button" className="quiet" onClick={() => addTrack('video')}><Icon name="plus" size={13} />{tr('Видео')}</button>
+            <button type="button" className="quiet" onClick={() => addTrack('audio')}><Icon name="plus" size={13} />{tr('Звук')}</button>
           </div>
           {project.tracks.map(track => (
-            <div key={track.id} className="head" style={{ height: laneHeight(track) }}>
+            <div key={track.id} className="head" style={{ height: laneHeight(track) }} data-picture={track.kind !== 'audio' || undefined} data-lifted={lifted?.id === track.id || undefined} data-drop={lifted && lifted.id !== track.id && project.tracks[lifted.to]?.id === track.id ? (project.tracks.findIndex(t => t.id === lifted.id) < lifted.to ? 'below' : 'above') : undefined}
+              onPointerDown={e => onHead(e, track)}>
               <Icon name={track.captions ? 'captions' : track.kind === 'text' ? 'text' : track.kind === 'audio' ? 'music' : 'media'} size={15} />
-              <span title={track.name}>{track.name}</span>
-              {track.kind !== 'text' && <IconButton size={15} icon={track.muted ? 'mute' : 'sound'} label={track.muted ? 'Включить звук дорожки' : 'Выключить звук дорожки'} onClick={() => toggleTrack(track.id, 'muted')} />}
-              {track.kind !== 'audio' && <IconButton size={15} icon={track.hidden ? 'eyeOff' : 'eye'} label={track.hidden ? 'Показать дорожку' : 'Скрыть дорожку'} onClick={() => toggleTrack(track.id, 'hidden')} />}
-              {track.clips.length > 0 && <IconButton size={15} icon={track.locked ? 'lock' : 'unlock'} pressed={!!track.locked} label={track.locked ? 'Снять защиту с дорожки' : 'Защитить дорожку от изменений'} onClick={() => toggleTrack(track.id, 'locked')} />}
-              {track.clips.length === 0 && <IconButton size={15} icon="close" label="Убрать пустую дорожку" onClick={() => removeTrack(track.id)} />}
+              {track.kind === 'audio' ? <span title={tr(track.name)}>{tr(track.name)}</span> : (
+                <span role="button" tabIndex={0} title={tr('Перетащите, чтобы дорожка была выше или ниже: верхняя закрывает нижние')} aria-label={tr('{0}, порядок меняют стрелки вверх и вниз', tr(track.name))} onKeyDown={e => {
+                  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  placeTrack(track.id, project.tracks.indexOf(track) + (e.key === 'ArrowUp' ? -1 : 1))
+                }}>{tr(track.name)}</span>
+              )}
+              {track.kind !== 'text' && <IconButton size={15} icon={track.muted ? 'mute' : 'sound'} label={track.muted ? tr('Включить звук дорожки') : tr('Выключить звук дорожки')} onClick={() => toggleTrack(track.id, 'muted')} />}
+              {track.kind !== 'audio' && <IconButton size={15} icon={track.hidden ? 'eyeOff' : 'eye'} label={track.hidden ? tr('Показать дорожку') : tr('Скрыть дорожку')} onClick={() => toggleTrack(track.id, 'hidden')} />}
+              {track.clips.length > 0 && <IconButton size={15} icon={track.locked ? 'lock' : 'unlock'} pressed={!!track.locked} label={track.locked ? tr('Снять защиту с дорожки') : tr('Защитить дорожку от изменений')} onClick={() => toggleTrack(track.id, 'locked')} />}
+              {track.clips.length === 0 && <IconButton size={15} icon="close" label={tr('Убрать пустую дорожку')} onClick={() => removeTrack(track.id)} />}
             </div>
           ))}
         </div>
@@ -299,7 +332,7 @@ export function Timeline({ children }: { children?: ReactNode }) {
         <div className="scroller" ref={scroller} onDragOver={onDragOver} onDragLeave={() => setDropLane(null)} onDrop={onDrop}>
           <div className="content" style={{ width }}>
             <Ruler view={view} zoom={zoom} onPointerDown={scrub} />
-            {project.markers?.map(m => <button type="button" key={m} className="marker" style={{ left: m * zoom }} title={`Метка ${clock(m)}. Двойной щелчок уберёт её`} aria-label={`Метка ${clock(m)}`} onPointerDown={e => e.stopPropagation()} onClick={() => player.seek(m)} onDoubleClick={() => removeMarker(m)} />)}
+            {project.markers?.map(m => <button type="button" key={m} className="marker" style={{ left: m * zoom }} title={tr('Метка {0}. Двойной щелчок уберёт её', clock(m))} aria-label={tr('Метка {0}', clock(m))} onPointerDown={e => e.stopPropagation()} onClick={() => player.seek(m)} onDoubleClick={() => removeMarker(m)} />)}
             {project.tracks.map(track => (
               <div key={track.id} data-track={track.id} className={`lane ${track.kind}`} data-off={track.hidden || track.muted || undefined} data-locked={track.locked || undefined}
                 data-target={dropLane === track.id || (drag && drag.trackId === track.id) || undefined} style={{ height: laneHeight(track) }}
@@ -328,7 +361,7 @@ export function Timeline({ children }: { children?: ReactNode }) {
                   return (
                     <div key={clip.id} className="joint" style={{ left: clip.start * zoom }}>
                       {half > 0 && <i style={{ width: half * 2 }} />}
-                      <button type="button" aria-label="Переход между клипами" title="Переход между клипами" data-on={half > 0 || undefined} onPointerDown={e => e.stopPropagation()}
+                      <button type="button" aria-label={tr('Переход между клипами')} title={tr('Переход между клипами')} data-on={half > 0 || undefined} onPointerDown={e => e.stopPropagation()}
                         onClick={() => useStore.setState({ selection: [clip.id], tab: 'join' })}><Icon name="join" size={12} /></button>
                     </div>
                   )
@@ -337,8 +370,8 @@ export function Timeline({ children }: { children?: ReactNode }) {
                 {drag && drag.ids.length > 1 && track.clips.filter(c => drag.ids.includes(c.id)).map(c => <div key={c.id} className="landing" style={{ left: (c.start + drag.delta) * zoom, width: c.duration * zoom }} />)}
               </div>
             ))}
-            {drag && drag.trackId === null && <div className="new-lane">Отпустите, чтобы создать новую дорожку</div>}
-            {total === 0 && <p className="empty-timeline">Перетащите сюда видео из медиатеки или дважды щёлкните по файлу.</p>}
+            {drag && drag.trackId === null && <div className="new-lane">{tr('Отпустите, чтобы создать новую дорожку')}</div>}
+            {total === 0 && <p className="empty-timeline">{tr('Перетащите сюда видео из медиатеки или дважды щёлкните по файлу.')}</p>}
             {snapLine !== null && <i className="snap-line" style={{ left: snapLine * zoom }} />}
             <div className="playhead" ref={playhead} />
           </div>
@@ -380,7 +413,7 @@ function ClipView({ clip, track, zoom, view, selected, ghost, onPointerDown, onT
   const media = useStore(s => (clip.type === 'media' ? s.media.find(m => m.id === clip.mediaId) : undefined))
   const left = clip.start * zoom
   const width = Math.max(3, clip.duration * zoom)
-  const label = clip.type === 'text' ? clip.text : media?.name ?? 'Файл не найден'
+  const label = clip.type === 'text' ? clip.text : media?.name ?? tr('Файл не найден')
   const kind = track.captions ? 'captions' : track.kind
   return (
     <div className={`clip ${kind}`} data-clip={clip.id} data-selected={selected || undefined} data-ghost={ghost || undefined} data-missing={(clip.type === 'media' && !media) || undefined}
@@ -389,9 +422,9 @@ function ClipView({ clip, track, zoom, view, selected, ghost, onPointerDown, onT
         onMenu(e.clientX, e.clientY)
       }}>
       {media && clip.type === 'media' && <ClipPicture clip={clip} media={media} zoom={zoom} height={laneHeight(track) - 6} from={Math.max(0, view.left - left - 50)} to={Math.min(width, view.left + view.width - left + 50)} />}
-      <span className="clip-name">{clip.type === 'media' && (clip.curve ? <b>кривая</b> : clip.speed !== 1 && <b>{Number(clip.speed.toFixed(2))}x</b>)}{label}</span>
+      <span className="clip-name">{clip.type === 'media' && (clip.curve ? <b>{tr('кривая')}</b> : clip.speed !== 1 && <b>{Number(clip.speed.toFixed(2))}x</b>)}{label}</span>
       {width > 18 && (['start', 'end'] as const).map(edge => <i key={edge} className={`edge ${edge}`} onPointerDown={e => onTrim(e, edge)} />)}
-      {clip.keys && keyTimes(clip).map(t => <i key={t} className="mark" title="Ключ: щёлкните, чтобы перейти, или перетащите" style={{ left: t * zoom }} onPointerDown={e => onKeyMark(e, t)} />)}
+      {clip.keys && keyTimes(clip).map(t => <i key={t} className="mark" title={tr('Ключ: щёлкните, чтобы перейти, или перетащите')} style={{ left: t * zoom }} onPointerDown={e => onKeyMark(e, t)} />)}
     </div>
   )
 }

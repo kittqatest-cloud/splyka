@@ -4,6 +4,7 @@ import { api } from '../api.ts'
 import { report, saveNow, useStore } from '../store.ts'
 import { megabytes } from './fields.tsx'
 import { IconButton } from './Icon.tsx'
+import { tr } from '../lang.ts'
 
 export function StorageDialog() {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -32,41 +33,41 @@ export function StorageDialog() {
       report(error)
     }
   }
-  const forever = 'Вернуть будет нельзя. Ваши исходные файлы не изменятся.'
+  const forever = tr('Вернуть будет нельзя. Ваши исходные файлы не изменятся.')
 
   return (
     <dialog ref={dialog} className="export storage" onClose={() => useStore.setState({ storageOpen: false })}>
-      <h2>Место на диске</h2>
-      {!data ? <p>Считаю…</p> : (
+      <h2>{tr('Место на диске')}</h2>
+      {!data ? <p>{tr('Считаю…')}</p> : (
         <>
-          <p>Копии и обработанные файлы занимают {megabytes(total)}. Свободно на диске {megabytes(data.free)}.</p>
-          {freed !== null && <p role="status"><b>Освобождено {megabytes(freed)}.</b></p>}
+          <p>{tr('Копии и обработанные файлы занимают')} {megabytes(total)}{tr('. Свободно на диске')} {megabytes(data.free)}.</p>
+          {freed !== null && <p role="status"><b>{tr('Освобождено')} {megabytes(freed)}.</b></p>}
           <ul className="storage-list">
             {data.items.map(item => (
               <li key={item.id}>
                 <span title={item.name}>
                   <b>{item.name}</b>
-                  <small>{item.linked ? 'Без копии. ' : ''}{item.projects.length ? `В проектах: ${item.projects.join(', ')}` : 'Не используется'}</small>
+                  <small>{item.linked ? tr('Без копии. ') : ''}{item.projects.length ? tr('В проектах: {0}', item.projects.join(', ')) : tr('Не используется')}</small>
                 </span>
-                <span>{item.size ? megabytes(item.size) : '0 МБ'}</span>
-                <IconButton icon="trash" size={16} disabled={item.projects.length > 0} label={item.projects.length ? 'Файл стоит в проекте, удалить нельзя' : `Удалить «${item.name}» из Splyka`}
-                  onClick={() => run(`Удалить «${item.name}» из Splyka? ${forever}`, () => api.deleteUnused([item.id]))} />
+                <span>{item.size ? megabytes(item.size) : tr('0 МБ')}</span>
+                <IconButton icon="trash" size={16} disabled={item.projects.length > 0} label={item.projects.length ? tr('Файл стоит в проекте, удалить нельзя') : tr('Удалить «{0}» из Splyka', item.name)}
+                  onClick={() => run(tr('Удалить «{0}» из Splyka? {1}', item.name, forever), () => api.deleteUnused([item.id]))} />
               </li>
             ))}
-            {!data.items.length && <li><small>Медиатека пуста.</small></li>}
+            {!data.items.length && <li><small>{tr('Медиатека пуста.')}</small></li>}
           </ul>
           <div className="storage-actions">
-            <button type="button" disabled={!unused.length} onClick={() => run(`Удалить неиспользуемые файлы: ${unused.length} шт., ${megabytes(unusedSize)}? ${forever}`, () => api.deleteUnused(unused.map(i => i.id)))}>
-              Удалить неиспользуемые{unused.length > 0 && `, ${megabytes(unusedSize)}`}
+            <button type="button" disabled={!unused.length} onClick={() => run(tr('Удалить неиспользуемые файлы: {0} шт., {1}? {2}', unused.length, megabytes(unusedSize), forever), () => api.deleteUnused(unused.map(i => i.id)))}>
+              {tr('Удалить неиспользуемые')}{unused.length > 0 && `, ${megabytes(unusedSize)}`}
             </button>
-            <button type="button" disabled={!data.trash} onClick={() => run(`Очистить корзину Splyka, ${megabytes(data.trash)}? Удалённые проекты и файлы пропадут навсегда.`, api.emptyTrash)}>
-              Очистить корзину{data.trash > 0 && `, ${megabytes(data.trash)}`}
+            <button type="button" disabled={!data.trash} onClick={() => run(tr('Очистить корзину Splyka, {0}? Удалённые проекты и файлы пропадут навсегда.', megabytes(data.trash)), api.emptyTrash)}>
+              {tr('Очистить корзину')}{data.trash > 0 && `, ${megabytes(data.trash)}`}
             </button>
           </div>
-          <p className="hint">Готовые ролики занимают {data.exports ? megabytes(data.exports) : '0 МБ'} и лежат в папке {data.folder}. Отсюда они не удаляются.</p>
+          <p className="hint">{tr('Готовые ролики занимают')} {data.exports ? megabytes(data.exports) : tr('0 МБ')} {tr('и лежат в папке')} {data.folder}{tr('. Отсюда они не удаляются.')}</p>
         </>
       )}
-      <footer><button type="button" onClick={() => dialog.current!.close()}>Закрыть</button></footer>
+      <footer><button type="button" onClick={() => dialog.current!.close()}>{tr('Закрыть')}</button></footer>
     </dialog>
   )
 }

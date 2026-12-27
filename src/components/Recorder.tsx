@@ -4,6 +4,7 @@ import { player } from '../engine/player.ts'
 import { notify, placeRecording, report } from '../store.ts'
 import { clock, Check } from './fields.tsx'
 import { Icon } from './Icon.tsx'
+import { locale, tr } from '../lang.ts'
 
 /** Browsers give the microphone only to pages with a safe address. On a phone the address is a plain one. */
 export const canRecord = !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined'
@@ -49,8 +50,8 @@ export function Recorder() {
         active.current = null
         setRunning(null)
         setBusy(true)
-        const file = new File(parts, `Запись ${new Date().toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' })}.webm`, { type: recorder.mimeType })
-        placeRecording(file, at).then(() => notify('Запись стоит на таймлайне. Шум уберёт «Очистка голоса» в настройках клипа.'), report).finally(() => setBusy(false))
+        const file = new File(parts, tr('Запись {0}.webm', new Date().toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })), { type: recorder.mimeType })
+        placeRecording(file, at).then(() => notify(tr('Запись стоит на таймлайне. Шум уберёт «Очистка голоса» в настройках клипа.')), report).finally(() => setBusy(false))
       }
       recorder.start()
       show()
@@ -64,20 +65,20 @@ export function Recorder() {
       setRunning({ stop, began: performance.now() })
     } catch (error) {
       const name = (error as Error).name
-      report(name === 'NotAllowedError' ? 'Нет доступа к микрофону. Разрешите его в адресной строке браузера.' : name === 'NotFoundError' ? 'Микрофон не найден.' : error)
+      report(name === 'NotAllowedError' ? tr('Нет доступа к микрофону. Разрешите его в адресной строке браузера.') : name === 'NotFoundError' ? tr('Микрофон не найден.') : error)
     }
   }
   if (!canRecord) return null
   return (
     <div className="recorder">
-      <h3 className="sub">Записать свой голос</h3>
+      <h3 className="sub">{tr('Записать свой голос')}</h3>
       {running ? (
         <>
-          <button type="button" className="wide recording" onClick={running.stop}><i />Закончить, {clock(seconds)}</button>
+          <button type="button" className="wide recording" onClick={running.stop}><i />{tr('Закончить,')} {clock(seconds)}</button>
           <div className="level"><i ref={level} /></div>
         </>
-      ) : <button type="button" className="wide" disabled={busy} onClick={start}><Icon name="voice" size={16} />{busy ? 'Готовлю запись…' : 'Начать запись'}</button>}
-      <Check label="Показывать ролик во время записи" value={play} onChange={setPlay} />
+      ) : <button type="button" className="wide" disabled={busy} onClick={start}><Icon name="voice" size={16} />{busy ? tr('Готовлю запись…') : tr('Начать запись')}</button>}
+      <Check label={tr('Показывать ролик во время записи')} value={play} onChange={setPlay} />
     </div>
   )
 }

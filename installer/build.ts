@@ -1,4 +1,6 @@
-// Builds the Windows installer and a zip that works without installation: node installer/build.ts [path to ISCC.exe of Inno Setup 7]
+// Builds the zip that works without installation, and with a path to wix.exe of WiX 5 an MSI installer as well: node installer/build.ts [wix.exe]
+// WiX does not read long paths: for the installer set SPLYKA_STAGE to a short folder and keep wix.exe in a short one too.
+// The installer is not published yet: Avast refuses the shortcuts it makes.
 // The program is started by the official signed node.exe: antivirus programs block an unsigned launcher of our own.
 // Needs a finished `npm run build`. The results are in release/.
 import { execFileSync } from 'node:child_process'
@@ -37,9 +39,9 @@ cpSync(process.execPath, join(stage, 'node.exe'))
 cpSync(join(root, 'README.md'), join(stage, 'README.md'))
 cpSync(join(root, 'brand', 'splyka.ico'), join(stage, 'splyka.ico'))
 
-const compiler = process.argv[2] ?? join(root, 'tools', 'inno', 'ISCC.exe')
 const out = join(root, 'release')
-run(compiler, ['/Qp', `/DVersion=${version}`, `/DStage=${stage}`, `/DOut=${out}`, join(import.meta.dirname, 'splyka.iss')])
+mkdirSync(out, { recursive: true })
+if (process.argv[2]) run(process.argv[2], ['build', join(import.meta.dirname, 'splyka.wxs'), '-arch', 'x64', '-d', `Version=${version}`, '-bindpath', `stage=${stage}`, '-pdbtype', 'none', '-intermediatefolder', join(stage, '..', 'splyka-obj'), '-o', join(out, 'SplykaSetup.msi')])
 
 cpSync(join(import.meta.dirname, 'Splyka.cmd'), join(stage, 'Splyka.cmd'))
 run(join(process.env.SystemRoot!, 'System32', 'tar.exe'), ['-a', '-cf', join(out, 'Splyka.zip'), '-C', stage, ...readdirSync(stage)])

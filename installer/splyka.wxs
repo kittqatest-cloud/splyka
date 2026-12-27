@@ -1,0 +1,40 @@
+<!-- Built by installer/build.ts, which passes Version and the folder of the prepared program (bind path "stage").
+     No questions and no program of our own inside: Windows itself copies the files and then the editor opens. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Splyka" Manufacturer="Splyka" Version="$(Version)" UpgradeCode="5D3B2F0E-7C1A-4E57-9B26-0C6F4E1D9A83" Scope="perUser" Language="1033" Codepage="65001" InstallerVersion="500">
+    <SummaryInformation Description="Splyka $(Version)" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Splyka is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Launch Condition="VersionNT64" Message="Splyka needs 64-bit Windows 10 or 11." />
+
+    <Icon Id="splyka.ico" SourceFile="!(bindpath.stage)\splyka.ico" />
+    <Property Id="ARPPRODUCTICON" Value="splyka.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://kittqatest-cloud.github.io/splyka/" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Splyka" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
+
+    <Feature Id="Main">
+      <Files Directory="INSTALLFOLDER" Include="!(bindpath.stage)\**" />
+      <Component Id="Shortcuts" Directory="INSTALLFOLDER" Guid="B0B5A3E4-40C6-4C0B-8E0E-6C1C5D0F7E21">
+        <RegistryValue Root="HKCU" Key="Software\Splyka" Name="Installed" Type="string" Value="$(Version)" KeyPath="yes" />
+        <Shortcut Id="Menu" Directory="ProgramMenuFolder" Name="Splyka" Target="[INSTALLFOLDER]node.exe" Arguments="--use-system-ca app\server\launch.ts" WorkingDirectory="INSTALLFOLDER" Icon="splyka.ico" Show="minimized" />
+        <Shortcut Id="Desktop" Directory="DesktopFolder" Name="Splyka" Target="[INSTALLFOLDER]node.exe" Arguments="--use-system-ca app\server\launch.ts" WorkingDirectory="INSTALLFOLDER" Icon="splyka.ico" Show="minimized" />
+      </Component>
+    </Feature>
+
+    <!-- A running editor is closed before its files are replaced or removed. -->
+    <CustomAction Id="Quit" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]node.exe&quot; app\server\launch.ts --quit" Return="ignore" />
+    <CustomAction Id="Open" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]node.exe&quot; --use-system-ca app\server\launch.ts" Return="asyncNoWait" />
+    <InstallExecuteSequence>
+      <Custom Action="Quit" Before="InstallValidate" Condition="(Installed OR WIX_UPGRADE_DETECTED) AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="Open" After="InstallFinalize" Condition="NOT Installed AND UILevel &gt; 2" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

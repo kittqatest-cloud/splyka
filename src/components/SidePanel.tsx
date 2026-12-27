@@ -16,11 +16,12 @@ import { PhotoDialog } from './PhotoDialog.tsx'
 import { StickersPanel } from './StickersPanel.tsx'
 import { VoicePanel } from './VoicePanel.tsx'
 import { WordsPanel } from './WordsPanel.tsx'
+import { tr } from '../lang.ts'
 
-/** Without the general word for pictures an iPhone gives its photos as JPEG, not HEIC. */
-const PHONE_FILES = 'video/*,audio/*,image/jpeg,image/png,image/webp'
+/** Without the general word for pictures an iPhone gives its photos as JPEG, not HEIC. No sound here: then it offers the gallery first. */
+const GALLERY = 'video/*,image/jpeg,image/png,image/webp'
 
-const TABS: [Panel, string, string][] = [['media', 'Медиа', 'Медиатека'], ['text', 'Текст', 'Текст'], ['captions', 'Субтитры', 'Автоматические субтитры'], ['words', 'По тексту', 'Монтаж по тексту'], ['voice', 'Голос', 'Озвучка и запись голоса'], ['stickers', 'Стикеры', 'Стикеры']]
+const TABS: [Panel, string, string][] = [['media', tr('Медиа'), tr('Медиатека')], ['text', tr('Текст'), tr('Текст')], ['captions', tr('Субтитры'), tr('Автоматические субтитры')], ['words', tr('По тексту'), tr('Монтаж по тексту')], ['voice', tr('Голос'), tr('Озвучка и запись голоса')], ['stickers', tr('Стикеры'), tr('Стикеры')]]
 
 export function SidePanel() {
   const panel = useStore(s => s.panel)
@@ -47,12 +48,13 @@ export function SidePanel() {
 }
 
 /** Seen only on a narrow screen, where panels lie over the timeline. */
-export const SheetClose = () => <div className="sheet-close"><IconButton icon="close" label="Закрыть" onClick={() => useStore.setState({ sheet: null })} /></div>
+export const SheetClose = () => <div className="sheet-close"><IconButton icon="close" label={tr('Закрыть')} onClick={() => useStore.setState({ sheet: null })} /></div>
 
 function MediaPanel() {
   const media = useStore(s => s.media)
   const uploads = useStore(s => s.uploads)
   const input = useRef<HTMLInputElement>(null)
+  const sounds = useRef<HTMLInputElement>(null)
   const [picking, setPicking] = useState(false)
   const [photos, setPhotos] = useState(false)
   const pick = async () => {
@@ -63,19 +65,24 @@ function MediaPanel() {
   }
   return (
     <>
-      <button type="button" className="wide add" disabled={picking} onClick={onPhone ? () => input.current!.click() : pick}><Icon name="plus" size={16} />{picking ? 'Выберите файлы в окне Windows' : 'Добавить файлы'}</button>
-      <input ref={input} type="file" hidden multiple accept={onPhone ? PHONE_FILES : 'video/*,audio/*,image/*,.mkv,.mov,.avi,.flac,.m4a'} onChange={e => {
+      <button type="button" className="wide add" disabled={picking} onClick={onPhone ? () => input.current!.click() : pick}><Icon name={onPhone ? 'image' : 'plus'} size={16} />{picking ? tr('Выберите файлы в окне Windows') : onPhone ? tr('Из галереи') : tr('Добавить файлы')}</button>
+      {onPhone && <button type="button" className="wide" onClick={() => sounds.current!.click()}><Icon name="plus" size={16} />{tr('Музыка и файлы')}</button>}
+      {onPhone && <input ref={sounds} type="file" hidden multiple accept="audio/*,.mp3,.m4a,.wav,.aac,.flac,.mp4,.mov" onChange={e => {
+        void importFiles([...(e.target.files ?? [])])
+        e.target.value = ''
+      }} />}
+      <input ref={input} type="file" hidden multiple accept={onPhone ? GALLERY : 'video/*,audio/*,image/*,.mkv,.mov,.avi,.flac,.m4a'} onChange={e => {
         void importFiles([...(e.target.files ?? [])])
         e.target.value = ''
       }} />
-      {!media.length && !uploads.length && <p className="hint">{onPhone ? 'Видео, музыка и фото с телефона. Они копируются на компьютер: не закрывайте страницу, пока идёт передача.' : 'Видео, музыка и картинки. Кнопка добавляет файлы с этого диска без копирования. Если перетащить файл в окно, будет сделана копия. Медиатека общая для всех проектов.'}</p>}
-      {(media.length > 0 || onPhone) && <button type="button" className="wide" onClick={() => setPhotos(true)}><Icon name="image" size={16} />Ролик из фото</button>}
+      {!media.length && !uploads.length && <p className="hint">{onPhone ? tr('Можно отметить сразу много видео и фото. Они копируются на компьютер: не закрывайте страницу и не блокируйте телефон, пока идёт передача.') : tr('Видео, музыка и картинки. Кнопка добавляет файлы с этого диска без копирования. Если перетащить файл в окно, будет сделана копия. Медиатека общая для всех проектов.')}</p>}
+      {(media.length > 0 || onPhone) && <button type="button" className="wide" onClick={() => setPhotos(true)}><Icon name="image" size={16} />{tr('Ролик из фото')}</button>}
       {photos && <PhotoDialog onClose={() => setPhotos(false)} />}
       <ul className="media-list">
-        {uploads.map(u => <li key={u.id} className="busy"><div className="thumb"><progress value={u.progress} aria-label="Передача файла" /></div><b>{u.name}</b><small>{u.progress < 1 ? `Копирую… ${Math.floor(u.progress * 100)}%` : 'Готовлю файл…'}</small></li>)}
+        {uploads.map(u => <li key={u.id} className="busy"><div className="thumb"><progress value={u.progress} aria-label={tr('Передача файла')} /></div><b>{u.name}</b><small>{u.progress < 1 ? tr('Копирую… {0}%', Math.floor(u.progress * 100)) : tr('Готовлю файл…')}</small></li>)}
         {media.toReversed().map(m => <MediaItem key={m.id} media={m} />)}
       </ul>
-      {media.length > 0 && !onPhone && <button type="button" className="quiet" onClick={openStorage}>Место на диске</button>}
+      {media.length > 0 && !onPhone && <button type="button" className="quiet" onClick={openStorage}>{tr('Место на диске')}</button>}
     </>
   )
 }
@@ -91,13 +98,13 @@ function MediaItem({ media: m }: { media: Media }) {
       <div className="thumb" style={{ backgroundImage: ready ? picture : undefined, backgroundSize: m.kind === 'image' ? 'cover' : 'auto 100%' }}>
         {m.kind === 'audio' && <Icon name="music" size={22} />}
         {ready && m.kind !== 'image' && <span>{clock(m.duration)}</span>}
-        {m.status === 'processing' && <progress value={m.progress || undefined} aria-label="Обработка файла" />}
+        {m.status === 'processing' && <progress value={m.progress || undefined} aria-label={tr('Обработка файла')} />}
       </div>
       <b>{m.name}</b>
-      <small>{m.status === 'processing' ? 'Готовлю файл…' : m.status === 'error' ? m.error : m.kind === 'audio' ? 'Звук' : `${m.width}×${m.height}`}</small>
+      <small>{m.status === 'processing' ? tr('Готовлю файл…') : m.status === 'error' ? tr(m.error ?? '') : m.kind === 'audio' ? tr('Звук') : `${m.width}×${m.height}`}</small>
       <div className="media-actions">
-        {ready && <IconButton icon="plus" size={16} label={`Поставить «${m.name}» на таймлайн`} onClick={() => addMedia(m)} />}
-        {m.status !== 'processing' && <IconButton icon="trash" size={15} label={`Убрать «${m.name}» из медиатеки`} onClick={() => confirm(`Убрать «${m.name}» из медиатеки? Он останется в корзине Splyka.`) && removeMedia(m.id)} />}
+        {ready && <IconButton icon="plus" size={16} label={tr('Поставить «{0}» на таймлайн', m.name)} onClick={() => addMedia(m)} />}
+        {m.status !== 'processing' && <IconButton icon="trash" size={15} label={tr('Убрать «{0}» из медиатеки', m.name)} onClick={() => confirm(tr('Убрать «{0}» из медиатеки? Он останется в корзине Splyka.', m.name)) && removeMedia(m.id)} />}
       </div>
     </li>
   )
@@ -113,7 +120,7 @@ function PresetTile({ name, style, sample, onClick }: { name: string; style: Tex
       const words = sample.split(' ')
       const clip: TextClip = {
         id: 'p', type: 'text', start: 0, duration: 10, fadeIn: 0, fadeOut: 0, text: sample, transform: baseTransform(),
-        style: { ...style, size: style.size * 2.7, animation: 'none', maxWidth: 0.95 },
+        style: { ...style, size: Math.min(0.42, style.size * 2.7), animation: 'none', maxWidth: 0.95 },
         words: style.activeWord === 'none' ? undefined : words.map((text, i) => ({ text, start: i, end: i + 1 })),
       }
       drawFrame(canvas.getContext('2d', { alpha: false })!, canvas.width, canvas.height, {
@@ -133,9 +140,9 @@ function PresetTile({ name, style, sample, onClick }: { name: string; style: Tex
 function TextPanel() {
   return (
     <>
-      <p className="hint">Текст появится там, где стоит курсор таймлайна.</p>
+      <p className="hint">{tr('Текст появится там, где стоит курсор таймлайна.')}</p>
       <div className="presets">
-        {TITLE_PRESETS.map(p => <PresetTile key={p.name} name={p.name} style={p.style} sample="Ваш текст" onClick={() => addText(p.style, 'Ваш текст')} />)}
+        {TITLE_PRESETS.map(p => <PresetTile key={p.name} name={p.name} style={p.style} sample={tr('Ваш текст')} onClick={() => addText(p.style, tr('Ваш текст'))} />)}
       </div>
     </>
   )
@@ -156,7 +163,7 @@ function CaptionsPanel({ hidden }: { hidden: boolean }) {
   const start = async () => {
     const sounding = project.tracks.filter(t => !t.muted).flatMap(t => t.clips.filter((c): c is MediaClip => c.type === 'media' && c.kind !== 'image').map(clip => ({ clip, kind: t.kind })))
     const clips = sounding.filter(({ clip, kind }) => source === 'all' || (source === 'video' ? kind === 'video' : selection.includes(clip.id))).map(s => s.clip)
-    if (!clips.length) return notify(source === 'selected' ? 'Выделите на таймлайне клип со звуком.' : 'На таймлайне нет клипов со звуком.')
+    if (!clips.length) return notify(source === 'selected' ? tr('Выделите на таймлайне клип со звуком.') : tr('На таймлайне нет клипов со звуком.'))
     try {
       let current = await api.transcribe(clips, language)
       setJob(current)
@@ -169,7 +176,7 @@ function CaptionsPanel({ hidden }: { hidden: boolean }) {
       if (current.status === 'error') {
         if (current.need && (await askModel(current.need))) return void start()
         if (current.error !== 'Остановлено') notify(current.error!)
-      } else if (!current.result!.words.length) notify('Речь не найдена.')
+      } else if (!current.result!.words.length) notify(tr('Речь не найдена.'))
       else placeCaptions(current.result!.words, perLine, preset.style, Math.min(...clips.map(c => c.start)), Math.max(...clips.map(clipEnd)))
     } catch (error) {
       report(error)
@@ -193,27 +200,27 @@ function CaptionsPanel({ hidden }: { hidden: boolean }) {
   if (hidden) return null
   return (
     <>
-      <Select label="Источник" value={source} onChange={setSource} options={[['video', 'Звук видео'], ['all', 'Все дорожки'], ['selected', 'Выделенные клипы']]} />
-      <Select label="Язык" value={language} onChange={setLanguage} options={LANGUAGES} />
-      <Segmented label="Слов в кадре" value={perLine} onChange={setPerLine} options={[[1, '1'], [2, '2'], [4, '4'], [7, '7']]} />
+      <Select label={tr('Источник')} value={source} onChange={setSource} options={[['video', tr('Звук видео')], ['all', tr('Все дорожки')], ['selected', tr('Выделенные клипы')]]} />
+      <Select label={tr('Язык')} value={language} onChange={setLanguage} options={LANGUAGES} />
+      <Segmented label={tr('Слов в кадре')} value={perLine} onChange={setPerLine} options={[[1, '1'], [2, '2'], [4, '4'], [7, '7']]} />
       {running ? (
         <div className="job" role="status">
-          <span>{job.stage}… {job.progress > 0 && `${Math.round(job.progress * 100)}%`}</span>
+          <span>{tr(job.stage)}… {job.progress > 0 && `${Math.round(job.progress * 100)}%`}</span>
           <progress value={job.progress || undefined} />
-          <button type="button" className="quiet" onClick={() => api.cancelTranscribe(job.id).catch(report)}>Остановить</button>
+          <button type="button" className="quiet" onClick={() => api.cancelTranscribe(job.id).catch(report)}>{tr('Остановить')}</button>
         </div>
       ) : (
-        <button type="button" className={captions.length ? 'wide' : 'wide add'} onClick={start}>{captions.length ? 'Распознать заново' : 'Создать субтитры'}</button>
+        <button type="button" className={captions.length ? 'wide' : 'wide add'} onClick={start}>{captions.length ? tr('Распознать заново') : tr('Создать субтитры')}</button>
       )}
-      <h3 className="sub">Стиль</h3>
+      <h3 className="sub">{tr('Стиль')}</h3>
       <div className="presets">
-        {CAPTION_PRESETS.map(p => <PresetTile key={p.name} name={p.name} style={p.style} sample="слово за словом" onClick={() => applyPreset(p)} />)}
+        {CAPTION_PRESETS.map(p => <PresetTile key={p.name} name={p.name} style={p.style} sample={tr('слово за словом')} onClick={() => applyPreset(p)} />)}
       </div>
       {captions.length > 0 && (
         <>
           <div className="sub-head">
-            <h3 className="sub">Текст</h3>
-            <button type="button" className="quiet" onClick={saveSrt}>Сохранить SRT</button>
+            <h3 className="sub">{tr('Текст')}</h3>
+            <button type="button" className="quiet" onClick={saveSrt}>{tr('Сохранить SRT')}</button>
           </div>
           <CaptionList captions={captions} />
         </>
@@ -227,7 +234,7 @@ function CaptionList({ captions }: { captions: TextClip[] }) {
   const rows = useMemo(() => captions.map(c => (
     <li key={c.id} data-current={c.id === current || undefined}>
       <button type="button" className="quiet" onClick={() => player.seek(c.start + 0.001)}>{clock(c.start)}</button>
-      <input aria-label={`Субтитр на ${clock(c.start)}`} value={c.text} onChange={e => setText(c.id, e.target.value)}
+      <input aria-label={tr('Субтитр на {0}', clock(c.start))} value={c.text} onChange={e => setText(c.id, e.target.value)}
         onFocus={() => useStore.setState({ selection: [c.id] })} />
     </li>
   )), [captions, current])

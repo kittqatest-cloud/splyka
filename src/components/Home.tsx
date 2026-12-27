@@ -7,12 +7,13 @@ import { createProject, openStorage, report } from '../store.ts'
 import { clock } from './fields.tsx'
 import { Icon, IconButton } from './Icon.tsx'
 import { PhoneDialog } from './PhoneDialog.tsx'
+import { lang, locale, setLang, tr } from '../lang.ts'
 
 const FORMATS: [Aspect, string, string][] = [
-  ['9:16', 'Вертикальный', 'Reels, Shorts, TikTok'],
-  ['16:9', 'Горизонтальный', 'YouTube, экран'],
-  ['1:1', 'Квадрат', 'Лента'],
-  ['4:5', 'Портрет', 'Лента Instagram'],
+  ['9:16', tr('Вертикальный'), 'Reels, Shorts, TikTok'],
+  ['16:9', tr('Горизонтальный'), tr('YouTube, экран')],
+  ['1:1', tr('Квадрат'), tr('Лента')],
+  ['4:5', tr('Портрет'), tr('Лента Instagram')],
 ]
 
 export function Logo() {
@@ -26,16 +27,16 @@ export function Home() {
   useEffect(() => void load(), [])
 
   const remove = async (p: ProjectSummary) => {
-    if (!confirm(`Убрать проект «${p.name}»? Он останется в корзине Splyka.`)) return
+    if (!confirm(tr('Убрать проект «{0}»? Он останется в корзине Splyka.', p.name))) return
     await api.removeProject(p.id).catch(report)
     load()
   }
 
   return (
     <main className="home">
-      <header><Logo />{!onPhone && <span><button type="button" className="quiet" onClick={openStorage}>Место на диске</button><button type="button" onClick={() => setPairing(true)}><Icon name="phone" size={16} />С телефона</button></span>}</header>
+      <header><Logo /><span><button type="button" className="quiet" lang={lang === 'ru' ? 'en' : 'ru'} onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>{lang === 'ru' ? 'English' : 'Русский'}</button>{!onPhone && <><button type="button" className="quiet" onClick={openStorage}>{tr('Место на диске')}</button><button type="button" onClick={() => setPairing(true)}><Icon name="phone" size={16} />{tr('С телефона')}</button></>}</span></header>
       {pairing && <PhoneDialog onClose={() => setPairing(false)} />}
-      <h1>Новый ролик</h1>
+      <h1>{tr('Новый ролик')}</h1>
       <div className="formats">
         {FORMATS.map(([aspect, name, hint]) => (
           <button type="button" key={aspect} onClick={() => createProject(aspect).catch(report)}>
@@ -47,7 +48,7 @@ export function Home() {
       </div>
       {projects && projects.length > 0 && (
         <>
-          <h2>Проекты</h2>
+          <h2>{tr('Проекты')}</h2>
           <ul className="projects">
             {projects.map(p => (
               <li key={p.id}>
@@ -57,9 +58,9 @@ export function Home() {
                     <span>{clock(p.duration)}</span>
                   </span>
                   <b>{p.name}</b>
-                  <small>{p.aspect}, <time>{new Date(p.updatedAt).toLocaleString('ru', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</time></small>
+                  <small>{p.aspect}, <time>{new Date(p.updatedAt).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</time></small>
                 </a>
-                <IconButton icon="trash" size={16} label={`Убрать проект «${p.name}»`} onClick={() => remove(p)} />
+                <IconButton icon="trash" size={16} label={tr('Убрать проект «{0}»', p.name)} onClick={() => remove(p)} />
               </li>
             ))}
           </ul>

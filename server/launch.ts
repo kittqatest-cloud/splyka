@@ -73,7 +73,8 @@ process.env.SKLEYKA_DATA ??= join(home, 'data')
 process.env.SPLYKA_TOOLS ??= join(home, 'tools')
 process.env.SPLYKA_EXPORTS ??= join(homedir(), 'Videos', 'Splyka')
 const { program } = await import('./index.ts')
-const { isPhoneOn } = await import('./phone.ts')
+const { isPhoneHere, isPhoneOn, opensAtStart } = await import('./phone.ts')
+const { say } = await import('./say.ts')
 
 let window: ChildProcess | null = null
 program.window = () => {
@@ -82,8 +83,8 @@ program.window = () => {
   opened?.on('exit', () => {
     // A second start may have opened a new window of the same browser process.
     if (window !== opened) return
-    if (!isPhoneOn()) process.exit(0)
-    console.log('\n  Редактор закрыт, но доступ с телефона включён, поэтому Splyka продолжает работать.\n  Чтобы закончить, закройте это окно.\n')
+    if (!isPhoneOn() || (opensAtStart() && !isPhoneHere())) process.exit(0)
+    console.log(say('\n  Редактор закрыт, но доступ с телефона включён, поэтому Splyka продолжает работать.\n  Чтобы закончить, закройте это окно.\n', '\n  The editor is closed, but the access from a phone is on, so Splyka keeps working.\n  To stop it, close this window.\n'))
   })
 }
 program.quit = () => {
@@ -92,5 +93,5 @@ program.quit = () => {
 }
 if (!process.argv.includes('--no-window')) {
   program.window()
-  console.log('\n  Splyka открыта в отдельном окне.\n  Это окно можно свернуть. Когда вы закроете редактор, оно закроется само.\n')
+  console.log(say('\n  Splyka открыта в отдельном окне.\n  Это окно можно свернуть. Когда вы закроете редактор, оно закроется само.\n', '\n  Splyka is open in a window of its own.\n  You can minimise this one. It closes by itself when you close the editor.\n'))
 }

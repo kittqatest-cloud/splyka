@@ -406,3 +406,42 @@ export const toSrt = (clips: Clip[]) =>
     .filter((c): c is TextClip => c.type === 'text')
     .map((c, i) => `${i + 1}\n${srtTime(c.start)} --> ${srtTime(clipEnd(c))}\n${c.text}\n`)
     .join('\n')
+
+/** Puts a track to another place among the picture tracks. The upper one covers the lower ones; sounds stay below. */
+export function moveTrack(p: Project, id: string, to: number): Project {
+  const from = p.tracks.findIndex(t => t.id === id)
+  const last = p.tracks.filter(t => t.kind !== 'audio').length - 1
+  if (from < 0 || p.tracks[from].kind === 'audio') return p
+  const at = clamp(to, 0, last)
+  return at === from ? p : { ...p, tracks: p.tracks.toSpliced(from, 1).toSpliced(at, 0, p.tracks[from]) }
+}
+
+/** The picture under a title: the highest one that lies below its track. */
+export function clipUnder(p: Project, text: Clip): MediaClip | undefined {
+  const own = p.tracks.findIndex(t => t.clips.some(c => c.id === text.id))
+  const at = text.start + text.duration / 2
+  for (const track of p.tracks.slice(own + 1)) {
+    if (track.kind !== 'video' || track.hidden) continue
+    const clip = track.clips.find((c): c is MediaClip => c.type === 'media' && c.start <= at && at < clipEnd(c))
+    if (clip) return clip
+  }
+}
+
+/** Puts a title behind the person: a silent copy of the picture without its background goes above the title. */
+export function textBehind(p: Project, textId: string, ids: [copy: string, over: string, text: string]): Project {
+  const found = findClip(p, textId)
+  const under = found && clipUnder(p, found.clip)
+  if (!found || !under) return p
+  let copy: MediaClip = { ...under, transition: undefined, fadeIn: 0, fadeOut: 0 }
+  if (found.clip.start > copy.start) copy = (splitClip(copy, found.clip.start)?.[1] as MediaClip) ?? copy
+  if (clipEnd(found.clip) < clipEnd(copy)) copy = (splitClip(copy, clipEnd(found.clip))?.[0] as MediaClip) ?? copy
+  const { volume: _loud, ...keys } = copy.keys ?? {}
+  copy = { ...copy, id: ids[0], volume: 0, cutout: true, keys: Object.keys(keys).length ? keys : undefined, larger: undefined }
+  const blank = { muted: false, hidden: false }
+  const over: Track = { id: ids[1], kind: 'video', name: 'Видео', ...blank, clips: [copy] }
+  const text: Track = { id: ids[2], kind: 'text', name: 'Текст', ...blank, clips: [found.clip] }
+  // The title gets a track of its own, so that the others keep their place.
+  const rest = p.tracks.map(t => (t.id === found.track.id ? { ...t, clips: t.clips.filter(c => c.id !== textId) } : t)).filter(t => t.id !== found.track.id || t.clips.length)
+  const at = rest.findIndex(t => t.clips.some(c => c.id === under.id))
+  return { ...p, tracks: rest.toSpliced(at, 0, over, text) }
+}
