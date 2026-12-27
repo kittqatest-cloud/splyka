@@ -46,7 +46,10 @@ h2 { font: 800 clamp(44px, 6vw, 72px)/.95 Sofia, sans-serif; margin: 88px 0 26px
 .list span { color: var(--soft) }
 figure img { display: block; width: 100%; height: auto; border-radius: 14px }
 figcaption { color: var(--soft); margin-top: 10px; font-size: 16px }
-pre { overflow: auto; padding: 22px 24px; border-radius: 14px; background: var(--panel); font: 16px/1.6 ui-monospace, Consolas, monospace }
+.button { display: inline-block; margin-bottom: 34px; padding: 17px 30px; border-radius: 14px; background: var(--tape); color: #201703; font: 700 20px/1.2 Golos, sans-serif; text-decoration: none }
+.button:hover { background: #ffcb62 }
+.steps { display: grid; gap: 14px; margin: 0; padding-left: 26px; max-width: 66ch }
+.steps li::marker { color: var(--tape); font-weight: 700 }
 .note { color: var(--soft); margin: 18px 0; max-width: 66ch }
 footer { color: var(--soft); font-size: 15px; padding: 60px 0 44px }
 </style>
@@ -60,6 +63,7 @@ footer { color: var(--soft); font-size: 15px; padding: 60px 0 44px }
 <main>
   <h1><span>Shoot.</span> <span>Splice.</span> <span>Share.</span></h1>
   <p class="lead">Splyka is a video editor that runs on your own computer: no subscription, no watermarks, and your videos are never uploaded.</p>
+  <p><a class="button" href="https://github.com/kittqatest-cloud/splyka/releases/latest/download/Splyka.zip">Download for Windows</a></p>
   <video src="splyka-promo-en.mp4" poster="poster-en.jpg" controls playsinline preload="metadata"></video>
 
   <h2>What it does</h2>
@@ -78,12 +82,13 @@ footer { color: var(--soft); font-size: 15px; padding: 60px 0 44px }
   <h2>How it looks</h2>
   <figure><img src="shots/editor.jpg" width="1600" height="1000" alt="The editor window: media library, preview, clip settings and timeline" loading="lazy"><figcaption>Timeline, preview and clip settings in one window. The interface is in Russian for now.</figcaption></figure>
 
-  <h2>How to run it</h2>
-  <p class="note">You need Windows, Node.js 24 and Chrome or Edge. Download the code and double-click <b>start.cmd</b>, or run:</p>
-  <pre>npm install
-npm run setup   # FFmpeg, models and voices, about 2.5 GB
-npm run build
-npm start       # http://localhost:4790</pre>
+  <h2 id="download">How to run it</h2>
+  <a class="button" href="https://github.com/kittqatest-cloud/splyka/releases/latest/download/Splyka.zip">Download for Windows</a>
+  <ol class="steps"><li>Extract the archive: right-click it and choose “Extract All”.</li><li>Double-click <b>Splyka.cmd</b>. If Windows warns about an unknown publisher, choose “More info”, then “Run anyway”.</li><li>Splyka opens in a window of its own and offers to download FFmpeg once, 119 MB. The models for captions, voices and other features are downloaded when you first turn them on.</li></ol>
+  <p class="note">You need Windows 10 or 11 and Chrome or Edge. To build it yourself, see the <a href="https://github.com/kittqatest-cloud/splyka">code and instructions on GitHub</a>.</p>
+
+  <h2>Edit from your phone</h2>
+  <p class="note">On the first screen of Splyka press “С телефона” (from a phone) and scan the code. A phone in the same Wi‑Fi network opens the editor in its browser, and the computer does all the processing.</p>
   <p class="note">This is a personal project. The neural networks run on the graphics card or the processor, so a slow computer needs more time.</p>
 </main>
 <footer>Footage in the video: Mixkit. The narrator is a synthetic voice. The models and their licences are listed in the README.</footer>

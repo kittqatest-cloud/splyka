@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { clipEnd, toSrt } from '../../shared/timeline.ts'
 import type { Media, MediaClip, TextClip, TextStyle, TranscribeJob } from '../../shared/types.ts'
 import { api, askModel, mediaUrl } from '../api.ts'
+import { onPhone } from '../device.ts'
 import { drawFrame } from '../engine/compositor.ts'
 import { player } from '../engine/player.ts'
 import { loadFonts } from '../fonts.ts'
@@ -12,16 +13,23 @@ import { Icon, IconButton } from './Icon.tsx'
 import { MEDIA_DRAG } from './Timeline.tsx'
 import { VoicePanel } from './VoicePanel.tsx'
 
+/** Without the general word for pictures an iPhone gives its photos as JPEG, not HEIC. */
+const PHONE_FILES = 'video/*,audio/*,image/jpeg,image/png,image/webp'
+
 const TABS: [Panel, string, string][] = [['media', 'Медиа', 'Медиатека'], ['text', 'Текст', 'Текст'], ['captions', 'Субтитры', 'Автоматические субтитры'], ['voice', 'Голос', 'Озвучка текста']]
 
 export function SidePanel() {
   const panel = useStore(s => s.panel)
+  const sheet = useStore(s => s.sheet)
+  // On a phone the same button opens the panel and closes it.
+  const open = (id: Panel) => useStore.setState(s => ({ panel: id, sheet: s.sheet === 'panel' && s.panel === id ? null : 'panel' }))
   return (
-    <aside className="side">
+    <aside className="side" data-sheet={sheet === 'panel' || undefined}>
       <nav className="rail" role="tablist" aria-orientation="vertical">
-        {TABS.map(([id, name]) => <button type="button" role="tab" key={id} aria-selected={panel === id} onClick={() => useStore.setState({ panel: id })}><Icon name={id} size={21} />{name}</button>)}
+        {TABS.map(([id, name]) => <button type="button" role="tab" key={id} aria-selected={panel === id} onClick={() => open(id)}><Icon name={id} size={21} />{name}</button>)}
       </nav>
       <div className="side-body">
+        <SheetClose />
         <h2>{TABS.find(t => t[0] === panel)![2]}</h2>
         {panel === 'media' && <MediaPanel />}
         {panel === 'text' && <TextPanel />}
@@ -31,6 +39,9 @@ export function SidePanel() {
     </aside>
   )
 }
+
+/** Seen only on a narrow screen, where panels lie over the timeline. */
+export const SheetClose = () => <div className="sheet-close"><IconButton icon="close" label="Закрыть" onClick={() => useStore.setState({ sheet: null })} /></div>
 
 function MediaPanel() {
   const media = useStore(s => s.media)
@@ -45,17 +56,17 @@ function MediaPanel() {
   }
   return (
     <>
-      <button type="button" className="wide add" disabled={picking} onClick={pick}><Icon name="plus" size={16} />{picking ? 'Выберите файлы в окне Windows' : 'Добавить файлы'}</button>
-      <input ref={input} type="file" hidden multiple accept="video/*,audio/*,image/*,.mkv,.mov,.avi,.flac,.m4a" onChange={e => {
+      <button type="button" className="wide add" disabled={picking} onClick={onPhone ? () => input.current!.click() : pick}><Icon name="plus" size={16} />{picking ? 'Выберите файлы в окне Windows' : 'Добавить файлы'}</button>
+      <input ref={input} type="file" hidden multiple accept={onPhone ? PHONE_FILES : 'video/*,audio/*,image/*,.mkv,.mov,.avi,.flac,.m4a'} onChange={e => {
         void importFiles([...(e.target.files ?? [])])
         e.target.value = ''
       }} />
-      {!media.length && !uploads.length && <p className="hint">Видео, музыка и картинки. Кнопка добавляет файлы с этого диска без копирования. Если перетащить файл в окно, будет сделана копия. Медиатека общая для всех проектов.</p>}
+      {!media.length && !uploads.length && <p className="hint">{onPhone ? 'Видео, музыка и фото с телефона. Они копируются на компьютер: не закрывайте страницу, пока идёт передача.' : 'Видео, музыка и картинки. Кнопка добавляет файлы с этого диска без копирования. Если перетащить файл в окно, будет сделана копия. Медиатека общая для всех проектов.'}</p>}
       <ul className="media-list">
-        {uploads.map(u => <li key={u.id} className="busy"><div className="thumb" /><b>{u.name}</b><small>Копирую…</small></li>)}
+        {uploads.map(u => <li key={u.id} className="busy"><div className="thumb"><progress value={u.progress} aria-label="Передача файла" /></div><b>{u.name}</b><small>{u.progress < 1 ? `Копирую… ${Math.floor(u.progress * 100)}%` : 'Готовлю файл…'}</small></li>)}
         {media.toReversed().map(m => <MediaItem key={m.id} media={m} />)}
       </ul>
-      {media.length > 0 && <button type="button" className="quiet" onClick={openStorage}>Место на диске</button>}
+      {media.length > 0 && !onPhone && <button type="button" className="quiet" onClick={openStorage}>Место на диске</button>}
     </>
   )
 }

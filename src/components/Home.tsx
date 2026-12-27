@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import mark from '../../brand/splyka-mark.svg'
 import type { Aspect, ProjectSummary } from '../../shared/types.ts'
 import { api } from '../api.ts'
+import { onPhone } from '../device.ts'
 import { createProject, openStorage, report } from '../store.ts'
 import { clock } from './fields.tsx'
-import { IconButton } from './Icon.tsx'
+import { Icon, IconButton } from './Icon.tsx'
+import { PhoneDialog } from './PhoneDialog.tsx'
 
 const FORMATS: [Aspect, string, string][] = [
   ['9:16', 'Вертикальный', 'Reels, Shorts, TikTok'],
@@ -19,6 +21,7 @@ export function Logo() {
 
 export function Home() {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null)
+  const [pairing, setPairing] = useState(false)
   const load = () => api.projects().then(setProjects, report)
   useEffect(() => void load(), [])
 
@@ -30,7 +33,8 @@ export function Home() {
 
   return (
     <main className="home">
-      <header><Logo /><button type="button" className="quiet" onClick={openStorage}>Место на диске</button></header>
+      <header><Logo />{!onPhone && <span><button type="button" className="quiet" onClick={openStorage}>Место на диске</button><button type="button" onClick={() => setPairing(true)}><Icon name="phone" size={16} />С телефона</button></span>}</header>
+      {pairing && <PhoneDialog onClose={() => setPairing(false)} />}
       <h1>Новый ролик</h1>
       <div className="formats">
         {FORMATS.map(([aspect, name, hint]) => (

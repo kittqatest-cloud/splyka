@@ -7,6 +7,7 @@ const data = process.env.SKLEYKA_DATA ?? join(root, 'data')
 const tools = process.env.SPLYKA_TOOLS ?? join(root, 'tools')
 
 export const paths = {
+  data,
   dist: join(root, 'dist'),
   tools,
   matting: join(tools, 'matting.onnx'),

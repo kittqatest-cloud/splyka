@@ -11,6 +11,7 @@ const PATHS = {
   captions: 'M3.5 5.5h17v13h-17zM7 14.5h4M13.5 14.5H17M7 11h2M11.5 11H17', voice: 'M12 3.5a2.8 2.8 0 0 1 2.8 2.8v5a2.8 2.8 0 0 1-5.6 0v-5A2.8 2.8 0 0 1 12 3.5zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v3M9 20.5h6',
   frame: 'M7 3v14h14M3 7h14v14', color: 'M12 3.5a8.5 8.5 0 1 0 0 17zM12 3.5a8.5 8.5 0 0 1 0 17', speed: 'M4.5 17.5a8.5 8.5 0 1 1 15 0M12 14l4-5M12 15.2a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4z',
   full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', chevron: 'M9 6l6 6-6 6', keys: 'M3 6.5h18v11H3zM6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8', upload: 'M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 15v4.5h15V15',
+  phone: 'M7 3h10v18H7zM10.5 18h3', settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
   start: 'M6 5v14M18 5.5v13L9 12z', flip: 'M12 3v18M9 7v10H3zM15 7v10h6z',
 }
 export type IconName = keyof typeof PATHS

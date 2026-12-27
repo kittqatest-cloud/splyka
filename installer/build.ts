@@ -42,5 +42,5 @@ const out = join(root, 'release')
 run(compiler, ['/Qp', `/DVersion=${version}`, `/DStage=${stage}`, `/DOut=${out}`, join(import.meta.dirname, 'splyka.iss')])
 
 cpSync(join(import.meta.dirname, 'Splyka.cmd'), join(stage, 'Splyka.cmd'))
-run(join(process.env.SystemRoot!, 'System32', 'tar.exe'), ['-a', '-cf', join(out, `Splyka-${version}.zip`), '-C', stage, ...readdirSync(stage)])
+run(join(process.env.SystemRoot!, 'System32', 'tar.exe'), ['-a', '-cf', join(out, 'Splyka.zip'), '-C', stage, ...readdirSync(stage)])
 console.log('built', out)

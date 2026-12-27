@@ -12,7 +12,9 @@ import { appendExport, cancelExport, finishExport, startExport } from './export.
 import { derivedFile, getMedia, importMedia, importPath, listMedia, loadLibrary, mediaDir, removeMedia } from './media.ts'
 import { fetchModel, hasModel, isModel, modelIds, modelState, needModel, stopModel } from './models.ts'
 import { paths } from './paths.ts'
+import { forgetPhones, guardPhone, isPhone, phoneAccess, startPhone, stopPhone } from './phone.ts'
 import { pickFiles } from './pick.ts'
+import { finish, getRender, reportRender, startRender } from './render.ts'
 import { listVoices, speak } from './speech.ts'
 import { deleteUnused, emptyTrash, storageReport } from './storage.ts'
 import { cancelTrack, getTrack, startTrack } from './track.ts'
@@ -20,18 +22,21 @@ import { cancelJob, FAST, getJob, pathTooLong, startTranscribe } from './transcr
 
 const PORT = Number(process.env.PORT ?? 4790)
 const app = express()
+// Otherwise /API/Quit would be the same address as /api/quit and pass by the checks.
+app.enable('case sensitive routing')
 const ID = /^[a-z0-9-]{4,40}$/
 
-// The editor is for this computer only. The Host check stops other sites from reaching it through DNS,
+// The editor is for this computer, and for a phone the user lets in (see phone.ts). The Host check stops other sites from reaching it through DNS,
 // and the custom header makes browsers refuse cross-site writes.
+const json = express.json({ limit: '50mb' })
 app.use((req, res, next) => {
+  if (isPhone(req)) return guardPhone(req, res, next, json)
   const host = (req.headers.host ?? '').replace(/:\d+$/, '')
   if (!['localhost', '127.0.0.1'].includes(host)) return void res.status(403).end()
   if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers['x-skleyka'] !== '1') return void res.status(403).end()
   next()
 })
 
-const json = express.json({ limit: '50mb' })
 const id = (req: Request) => {
   const value = String(req.params.id)
   if (!ID.test(value)) throw Object.assign(new Error('Bad id'), { status: 400 })
@@ -41,14 +46,27 @@ const id = (req: Request) => {
 app.get('/api/status', (_req, res) => {
   res.json({ ffmpeg: hasModel('ffmpeg'), home: process.env.SPLYKA_HOME })
 })
-const farewells: (() => void)[] = []
-export const onQuit = (fn: () => void) => void farewells.push(fn)
+/** The installed program puts its own actions here, see launch.ts. */
+export const program = { quit: () => process.exit(0), window: () => {} }
 app.post('/api/quit', (_req, res) => {
+  res.on('finish', () => program.quit())
   res.json({ ok: true })
-  res.on('finish', () => {
-    for (const fn of farewells) fn()
-    process.exit(0)
-  })
+})
+app.post('/api/window', (_req, res) => {
+  program.window()
+  res.json({ ok: true })
+})
+
+// Access from a phone
+app.get('/api/phone', async (_req, res) => void res.json(await phoneAccess()))
+app.post('/api/phone', async (_req, res) => {
+  await startPhone(app)
+  res.json(await phoneAccess())
+})
+app.delete('/api/phone', async (req, res) => {
+  stopPhone()
+  if (req.query.forget) forgetPhones()
+  res.json(await phoneAccess())
 })
 
 // Parts that are downloaded when they are needed
@@ -205,8 +223,15 @@ app.put('/api/projects/:id/cover', express.raw({ type: 'image/jpeg', limit: '1mb
   await writeFile(coverFile(id(req)), req.body)
   res.json({ ok: true })
 })
+app.get('/api/projects/:id/version', async (req, res) => {
+  if (!existsSync(projectFile(id(req)))) return void res.status(404).end()
+  res.json({ updatedAt: (await readProject(id(req))).updatedAt })
+})
 app.put('/api/projects/:id', json, async (req, res) => {
   const target = projectFile(id(req))
+  // `base` is the version the changes were made to. When it is not the last one, the other device was first.
+  const base = Number(req.query.base)
+  if (base && existsSync(target) && (await readProject(id(req))).updatedAt !== base) return void res.status(409).json({ error: 'Проект изменён на другом устройстве.' })
   // Written next to the target and renamed, so a crash cannot leave half a project.
   const part = `${target}.${randomUUID()}.part`
   await writeFile(part, JSON.stringify(req.body))
@@ -247,6 +272,28 @@ app.post('/api/export/:id/chunk', async (req, res) => {
 app.post('/api/export/:id/finish', json, async (req, res) => void res.json(await finishExport(id(req), req.body.project, req.body.codec)))
 app.delete('/api/export/:id', async (req, res) => {
   await cancelExport(id(req))
+  res.json({ ok: true })
+})
+// Export on this computer for a phone. The page that does the work reports here as well.
+app.post('/api/render', json, (req, res) => {
+  const project = String(req.body.projectId)
+  if (!ID.test(project) || !existsSync(projectFile(project))) return void res.status(404).json({ error: 'Проект не найден.' })
+  const { shortSide, fps, quality, codec } = req.body.options ?? {}
+  if (![720, 1080, 1440, 2160].includes(shortSide) || ![24, 25, 30, 50, 60].includes(fps) || !['small', 'good', 'best'].includes(quality) || !['avc', 'hevc'].includes(codec)) return void res.status(400).json({ error: 'Неверные настройки экспорта.' })
+  res.json(startRender(project, { shortSide, fps, quality, codec }, PORT))
+})
+app.get('/api/render/:id', (req, res) => {
+  const entry = getRender(id(req))
+  if (entry) res.json({ ...entry.job, projectId: entry.projectId, options: entry.options })
+  else res.status(404).end()
+})
+app.post('/api/render/:id', json, (req, res) => {
+  const { progress, stage, result, error } = req.body
+  if (result || error) finish(id(req), { result, error })
+  res.json({ go: reportRender(id(req), Number(progress) || 0, String(stage ?? '')) })
+})
+app.delete('/api/render/:id', (req, res) => {
+  finish(id(req), { error: 'Остановлено' })
   res.json({ ok: true })
 })
 app.use('/exports', express.static(paths.exports))

@@ -7,6 +7,7 @@ import {
 import { enlargedFps, type SmoothPlan } from '../shared/smooth.ts'
 import type { Animated, Clip, Derived, Ease, ImportResult, Media, MediaClip, Project, SpeedPoint, TextClip, TextStyle, Track, Transform, Transition, Word } from '../shared/types.ts'
 import { api } from './api.ts'
+import { onPhone } from './device.ts'
 import { player } from './engine/player.ts'
 import { fixFor } from './engine/steady.ts'
 import { wantedParts } from './parts.ts'
@@ -34,7 +35,9 @@ interface State {
   saved: boolean
   notice: Notice | null
   storageOpen: boolean
-  uploads: { id: string; name: string }[]
+  uploads: { id: string; name: string; progress: number }[]
+  /** On a narrow screen the panels open over the timeline, one at a time. */
+  sheet: 'panel' | 'settings' | null
   /** Clip on which the user is about to draw a box around an object. */
   picking: string | null
   /** Search for the object that is running now. */
@@ -42,7 +45,7 @@ interface State {
 }
 
 export const useStore = create<State>(() => ({
-  project: null, media: [], selection: [], past: [], future: [], panel: 'media', tab: 'frame', zoom: 60, snapping: true, saved: true, notice: null, storageOpen: false, uploads: [], picking: null, tracking: null,
+  project: null, media: [], selection: [], past: [], future: [], panel: 'media', tab: 'frame', zoom: 60, snapping: true, saved: true, notice: null, storageOpen: false, uploads: [], sheet: null, picking: null, tracking: null,
 }))
 const get = useStore.getState
 const set = useStore.setState
@@ -91,17 +94,41 @@ const prune = () => set(s => ({ selection: s.selection.filter(id => s.project &&
 
 // Autosave
 let saveTimer = 0
-async function save() {
+/** Version of the project on the computer that the changes here are made to. */
+let base = 0
+let saving = Promise.resolve()
+const save = () => (saving = saving.then(async () => {
   const { project, saved } = get()
   if (!project || saved) return
   try {
-    await api.saveProject(project)
+    await api.saveProject(project, base)
+    base = project.updatedAt
     if (get().project === project) set({ saved: true })
   } catch (error) {
+    if ((error as { status?: number }).status === 409) return void (await reload('Проект меняли на другом устройстве. Открыта последняя версия, ваша последняя правка не сохранилась.').catch(report))
     report(error)
     saveTimer = window.setTimeout(save, 4000)
   }
+}))
+
+/** Takes the version that another device has saved. */
+async function reload(text?: string) {
+  const id = get().project?.id
+  if (!id) return
+  const [project, media] = await Promise.all([api.project(id), api.media()])
+  if (get().project?.id !== id) return
+  base = project.updatedAt
+  lastKey = ''
+  set(s => ({ project, media, saved: true, past: [], future: [], picking: null, selection: s.selection.filter(c => findClip(project, c)) }))
+  if (text) notify(text)
 }
+setInterval(async () => {
+  const { project, saved } = get()
+  if (!project || !saved || document.hidden || player.playing) return
+  const version = await api.projectVersion(project.id).catch(() => null)
+  // A change made here while the answer was on its way goes first.
+  if (version && version.updatedAt !== base && get().saved && get().project === project) await reload().catch(() => {})
+}, 3000)
 useStore.subscribe((s, old) => {
   if (s.project !== old.project || s.media !== old.media) player.setProject(s.project, s.media)
   if (s.project === old.project) return
@@ -141,6 +168,7 @@ export async function createProject(aspect: Project['aspect']) {
 export async function openProject(id: string) {
   const [project, media] = await Promise.all([api.project(id), api.media()])
   lastKey = ''
+  base = project.updatedAt
   set({ project, media, selection: [], past: [], future: [], saved: true, panel: 'media', picking: null })
   takeLarger()
   watchMedia()
@@ -203,7 +231,7 @@ function accept(results: ImportResult[]) {
   void watchMedia()
   const copied = results.reduce((n, r) => n + r.copied, 0)
   const twice = results.filter(r => r.existed)
-  if (copied > 50e6)
+  if (copied > 50e6 && !onPhone)
     notify(`Сделана копия на ${size(copied)}. Чтобы не занимать место дважды, добавляйте файлы кнопкой «Добавить файлы».`, { label: 'Место на диске', run: openStorage })
   else if (twice.length) notify(twice.length === 1 ? `«${twice[0].media.name}» уже есть в медиатеке, вторая копия не создана.` : `Уже были в медиатеке: ${twice.length}. Вторые копии не созданы.`)
 }
@@ -217,9 +245,9 @@ export async function importFiles(files: File[]) {
   const results: ImportResult[] = []
   await Promise.all(files.map(async file => {
     const id = uid()
-    set(s => ({ uploads: [...s.uploads, { id, name: file.name }] }))
+    set(s => ({ uploads: [...s.uploads, { id, name: file.name, progress: 0 }] }))
     try {
-      results.push(await api.importMedia(file))
+      results.push(await api.importMedia(file, progress => set(s => ({ uploads: s.uploads.map(u => (u.id === id ? { ...u, progress } : u)) }))))
     } catch (error) {
       report(error)
     } finally {
@@ -436,7 +464,7 @@ export function addMedia(media: Media, place?: { trackId: string | null; start: 
     const start = freeStart(track, snapToFrame(wanted, p.fps), clip.duration)
     return updateTrack(p, track.id, t => ({ ...t, clips: sortClips([...t.clips, { ...clip, start }]) }))
   })
-  set({ selection: [clip.id] })
+  set({ selection: [clip.id], sheet: null })
 }
 
 export function addText(style: TextStyle, text: string) {
@@ -449,7 +477,7 @@ export function addText(style: TextStyle, text: string) {
     if (free) return updateTrack(p, free.id, t => ({ ...t, clips: sortClips([...t.clips, clip]) }))
     return insertTrack(p, newTrack('text', { clips: [clip] }))
   })
-  set({ selection: [clip.id] })
+  set({ selection: [clip.id], sheet: null })
   // The first frames of an animated title are empty, so the playhead moves to where it is visible.
   if (!player.playing) player.seek(clip.start + 0.5)
 }
@@ -576,7 +604,7 @@ export function placeCaptions(words: Word[], perCaption: number, style: TextStyl
   const kept = old?.clips.filter(c => clipEnd(c) <= from + 1e-6 || c.start >= to - 1e-6) ?? []
   const added: TextClip[] = timed.map(c => ({ ...c, id: uid(), type: 'text', style: sample?.style ?? style, transform, fadeIn: 0, fadeOut: 0, duration: Math.min(c.duration, to - c.start) }))
   edit(p => insertTrack({ ...p, tracks: p.tracks.filter(t => t.id !== old?.id) }, newTrack('text', { captions: true, name: 'Субтитры', clips: sortClips([...kept, ...added]) })))
-  set({ selection: [] })
+  set({ selection: [], sheet: null })
 }
 
 export const duration = () => (get().project ? projectDuration(get().project!) : 0)

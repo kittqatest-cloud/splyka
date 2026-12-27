@@ -1,5 +1,5 @@
 import type { SmoothPlan } from '../shared/smooth.ts'
-import type { ModelId, ModelState, Derived, ImportResult, Media, MediaClip, Project, ProjectSummary, StorageReport, TrackJob, TranscribeJob, Voice } from '../shared/types.ts'
+import type { ModelId, ModelState, PhoneAccess, RenderJob, RenderOptions, Derived, ImportResult, Media, MediaClip, Project, ProjectSummary, StorageReport, TrackJob, TranscribeJob, Voice } from '../shared/types.ts'
 
 /** The question about a download that is on the screen now. One at a time: the others wait for the same answer. */
 let asked: { id: ModelId; finish: (ready: boolean) => void; answer: Promise<boolean> } | null = null
@@ -31,7 +31,7 @@ async function call<T>(method: string, url: string, body?: BodyInit | object, he
     const problem = await res.json().catch(() => null)
     // The action is repeated once the missing part is here.
     if (problem?.need && (await askModel(problem.need))) return call(method, url, body, headers)
-    throw new Error(problem?.error ?? `Ошибка ${res.status}`)
+    throw Object.assign(new Error(problem?.error ?? `Ошибка ${res.status}`), { status: res.status })
   }
   return res.json()
 }
@@ -42,7 +42,19 @@ export const api = {
   fetchModel: (id: ModelId) => call<ModelState>('POST', `/api/models/${id}`),
   stopModel: (id: ModelId) => call('DELETE', `/api/models/${id}`),
   media: () => call<Media[]>('GET', '/api/media'),
-  importMedia: (file: File) => call<ImportResult>('POST', '/api/media', file, { 'x-filename': encodeURIComponent(file.name), 'content-type': 'application/octet-stream' }),
+  // XMLHttpRequest tells how much has been sent: a video from a phone takes a while.
+  importMedia: (file: File, onProgress: (share: number) => void) => new Promise<ImportResult>((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    request.open('POST', '/api/media')
+    request.setRequestHeader('x-skleyka', '1')
+    request.setRequestHeader('x-filename', encodeURIComponent(file.name))
+    request.setRequestHeader('content-type', 'application/octet-stream')
+    request.responseType = 'json'
+    request.upload.onprogress = e => onProgress(e.total ? e.loaded / e.total : 0)
+    request.onerror = () => reject(new Error(`Не удалось передать «${file.name}». Проверьте связь и попробуйте ещё раз.`))
+    request.onload = () => (request.status < 300 ? resolve(request.response) : reject(new Error(request.response?.error ?? `Ошибка ${request.status}`)))
+    request.send(file)
+  }),
   removeMedia: (id: string) => call('DELETE', `/api/media/${id}`),
   pick: () => call<ImportResult[]>('POST', '/api/pick'),
   derive: (id: string, kind: Derived) => call<Media>('POST', `/api/media/${id}/derive/${kind}`),
@@ -60,7 +72,9 @@ export const api = {
   saveCover: (id: string, picture: Blob) => call('PUT', `/api/projects/${id}/cover`, picture, { 'content-type': 'image/jpeg' }),
   projects: () => call<ProjectSummary[]>('GET', '/api/projects'),
   project: (id: string) => call<Project>('GET', `/api/projects/${id}`),
-  saveProject: (p: Project) => call('PUT', `/api/projects/${p.id}`, p),
+  /** `base` is the version the changes were made to. */
+  saveProject: (p: Project, base = 0) => call('PUT', `/api/projects/${p.id}?base=${base}`, p),
+  projectVersion: (id: string) => call<{ updatedAt: number }>('GET', `/api/projects/${id}/version`),
   removeProject: (id: string) => call('DELETE', `/api/projects/${id}`),
   transcribe: (clips: MediaClip[], language: string) => call<TranscribeJob>('POST', '/api/transcribe', { clips, language }),
   transcribeJob: (id: string) => call<TranscribeJob>('GET', `/api/transcribe/${id}`),
@@ -69,6 +83,13 @@ export const api = {
   exportChunk: (id: string, data: Uint8Array<ArrayBuffer>) => call('POST', `/api/export/${id}/chunk`, data, { 'content-type': 'application/octet-stream' }),
   finishExport: (id: string, project: Project, codec: string) => call<{ file: string; size: number; folder: string }>('POST', `/api/export/${id}/finish`, { project, codec }),
   cancelExport: (id: string) => call('DELETE', `/api/export/${id}`),
+  phone: () => call<PhoneAccess>('GET', '/api/phone'),
+  startPhone: () => call<PhoneAccess>('POST', '/api/phone'),
+  stopPhone: (forget = false) => call<PhoneAccess>('DELETE', `/api/phone${forget ? '?forget=1' : ''}`),
+  startRender: (projectId: string, options: RenderOptions) => call<RenderJob>('POST', '/api/render', { projectId, options }),
+  renderJob: (id: string) => call<RenderJob>('GET', `/api/render/${id}`),
+  reportRender: (id: string, news: object) => call<{ go: boolean }>('POST', `/api/render/${id}`, news),
+  cancelRender: (id: string) => call('DELETE', `/api/render/${id}`),
   reveal: (file: string) => call('POST', '/api/reveal', { file }),
 }
 

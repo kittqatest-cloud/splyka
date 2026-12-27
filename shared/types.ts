@@ -319,3 +319,31 @@ export interface ModelState {
   progress: number
   error?: string
 }
+
+export interface PhoneAccess {
+  on: boolean
+  port: number
+  /** One-time code. */
+  code: string
+  /** Addresses of this computer in the home network, the most likely first. */
+  addresses: { name: string; address: string }[]
+  /** How many phones have been let in. */
+  phones: number
+  /** A phone was here within the last minute. */
+  seen: boolean
+}
+export interface RenderOptions {
+  shortSide: number
+  fps: number
+  quality: 'small' | 'good' | 'best'
+  codec: 'avc' | 'hevc'
+}
+/** Export that this computer does for a phone. */
+export interface RenderJob {
+  id: string
+  status: 'running' | 'done' | 'error'
+  progress: number
+  stage: string
+  error?: string
+  result?: { file: string; size: number; width: number; height: number; folder: string }
+}

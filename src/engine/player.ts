@@ -9,6 +9,10 @@ const AHEAD = 2.5
 /** Keeps rounding from showing the previous frame. The export uses the same shift. */
 const NUDGE = 0.002
 
+/** Phones let a page play sound only in elements that were touched during a tap, so these are made in advance and used again. */
+const touch = matchMedia('(pointer: coarse)').matches
+const POOL = { video: 6, audio: 4 }
+
 interface Slot {
   el: HTMLVideoElement | HTMLAudioElement
   gain: GainNode
@@ -29,6 +33,9 @@ export class Player {
   private slots = new Map<string, Slot>()
   private images = new Map<string, HTMLImageElement>()
   private listeners = new Set<() => void>()
+  private pool: Record<'video' | 'audio', (HTMLVideoElement | HTMLAudioElement)[]> = { video: [], audio: [] }
+  private outlets = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>()
+  private unlocked = !touch
   private anchor = 0
   private stalledSince = 0
   private frame = 0
@@ -87,7 +94,8 @@ export class Player {
     const end = projectDuration(this.project)
     if (end === 0) return
     if (this.time >= end - 0.02) this.time = 0
-    this.context().resume()
+    void this.context().resume()
+    this.unlock()
     this.playing = true
     this.stalledSince = 0
     this.anchor = performance.now() - this.time * 1000
@@ -141,22 +149,41 @@ export class Player {
     const old = this.slots.get(key)
     if (old?.url === url) return old
     this.release(key)
-    const el = document.createElement(tag)
-    el.preload = 'auto'
+    const el = this.pool[tag].pop() ?? this.make(tag)
     el.src = url
     const gain = this.context().createGain()
-    this.context().createMediaElementSource(el).connect(gain).connect(this.context().destination)
+    this.outlets.get(el)!.connect(gain).connect(this.context().destination)
     const slot: Slot = { el, gain, url, wanted: null }
-    el.addEventListener('seeked', () => {
+    el.onseeked = () => {
       if (slot.wanted !== null) {
         const next = slot.wanted
         slot.wanted = null
         el.currentTime = next
       } else if (!this.playing) this.draw()
-    })
-    el.addEventListener('loadeddata', this.loaded)
+    }
+    el.onloadeddata = this.loaded
     this.slots.set(key, slot)
     return slot
+  }
+
+  private make(tag: 'video' | 'audio') {
+    const el = document.createElement(tag)
+    el.preload = 'auto'
+    if (el instanceof HTMLVideoElement) el.playsInline = true
+    this.outlets.set(el, this.context().createMediaElementSource(el))
+    return el
+  }
+
+  /** Called from a tap. The elements in use are unlocked together with the spare ones. */
+  private unlock() {
+    if (this.unlocked) return
+    this.unlocked = true
+    for (const slot of this.slots.values()) void slot.el.play().then(() => slot.el.paused || this.playing || slot.el.pause(), () => {})
+    for (const tag of ['video', 'audio'] as const) while (this.pool[tag].length < POOL[tag]) {
+      const el = this.make(tag)
+      el.load()
+      this.pool[tag].push(el)
+    }
   }
 
   private release(id: string) {
@@ -166,6 +193,9 @@ export class Player {
     slot.el.removeAttribute('src')
     slot.el.load()
     slot.gain.disconnect()
+    this.outlets.get(slot.el)!.disconnect()
+    slot.el.onseeked = slot.el.onloadeddata = null
+    if (touch) this.pool[slot.el instanceof HTMLVideoElement ? 'video' : 'audio'].push(slot.el)
     this.slots.delete(id)
   }
 

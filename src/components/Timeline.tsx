@@ -88,6 +88,21 @@ export function Timeline({ children }: { children?: ReactNode }) {
     useStore.setState({ zoom: Math.min(600, Math.max(1.5, (el.clientWidth - 60) / Math.max(1, total))) })
     el.scrollLeft = 0
   }
+  // Two fingers change the scale.
+  useEffect(() => {
+    const el = scroller.current!
+    let from: { distance: number; zoom: number } | null = null
+    const distance = (e: TouchEvent) => Math.abs(e.touches[0].clientX - e.touches[1].clientX) + 1
+    const onTouch = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return void (from = null)
+      e.preventDefault()
+      if (e.type === 'touchstart' || !from) return void (from = { distance: distance(e), zoom: useStore.getState().zoom })
+      zoomTo((from.zoom * distance(e)) / from.distance, (e.touches[0].clientX + e.touches[1].clientX) / 2 - el.getBoundingClientRect().left)
+    }
+    const kinds = ['touchstart', 'touchmove', 'touchend'] as const
+    for (const kind of kinds) el.addEventListener(kind, onTouch, { passive: false })
+    return () => kinds.forEach(kind => el.removeEventListener(kind, onTouch))
+  }, [zoomTo])
   useEffect(() => {
     const el = scroller.current!
     const onWheel = (e: WheelEvent) => {
@@ -141,9 +156,18 @@ export function Timeline({ children }: { children?: ReactNode }) {
     follow(ev => go(ev.clientX), () => {})
   }
 
+  /** A finger that stays in place is a tap. A finger that moves scrolls the timeline, and the browser then cancels the pointer. */
+  const onTap = (e: PointerEvent, run: () => void) => {
+    const { clientX, clientY } = e
+    let moved = false
+    follow(ev => (moved ||= Math.hypot(ev.clientX - clientX, ev.clientY - clientY) > 8), cancelled => cancelled || moved || run())
+  }
+
   const onClip = (e: PointerEvent, clip: Clip, track: Track) => {
     if (e.button !== 0) return
     e.stopPropagation()
+    // The first tap selects a clip. Only a selected one can be dragged.
+    if (e.pointerType === 'touch' && !selection.includes(clip.id)) return onTap(e, () => useStore.setState({ selection: [clip.id] }))
     let ids = selection.includes(clip.id) ? selection : [clip.id]
     if (e.ctrlKey || e.shiftKey) ids = selection.includes(clip.id) ? selection.filter(id => id !== clip.id) : [...selection, clip.id]
     useStore.setState({ selection: ids })
@@ -244,6 +268,7 @@ export function Timeline({ children }: { children?: ReactNode }) {
           <IconButton icon="trash" label="Удалить (Delete)" onClick={() => removeSelected(false)} disabled={!selection.length} />
           <IconButton icon="ripple" label="Удалить и сдвинуть остальное (Shift+Delete)" onClick={() => removeSelected(true)} disabled={!selection.length} />
         </div>
+        <button type="button" className="settings-button" onClick={() => useStore.setState(s => ({ sheet: s.sheet === 'settings' ? null : 'settings' }))}><Icon name="settings" size={17} />{selection.length ? 'Настроить' : 'Ролик'}</button>
         <div>
           <IconButton icon="magnet" label="Прилипание к краям клипов" pressed={snapping} onClick={() => useStore.setState({ snapping: !snapping })} />
           <input type="range" aria-label="Масштаб таймлайна" min={Math.log(1.5)} max={Math.log(600)} step={0.01} value={Math.log(zoom)} onChange={e => zoomTo(Math.exp(Number(e.target.value)))} />
@@ -275,6 +300,11 @@ export function Timeline({ children }: { children?: ReactNode }) {
               <div key={track.id} data-track={track.id} className={`lane ${track.kind}`} data-off={track.hidden || track.muted || undefined}
                 data-target={dropLane === track.id || (drag && drag.trackId === track.id) || undefined} style={{ height: laneHeight(track) }}
                 onPointerDown={e => {
+                  const x = e.clientX
+                  if (e.pointerType === 'touch') return onTap(e, () => {
+                    useStore.setState({ selection: [] })
+                    player.seek(snapToFrame(timeAt(x), project.fps))
+                  })
                   useStore.setState({ selection: [] })
                   scrub(e)
                 }}>

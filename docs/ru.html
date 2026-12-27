@@ -46,7 +46,10 @@ h2 { font: 800 clamp(44px, 6vw, 72px)/.95 Sofia, sans-serif; margin: 88px 0 26px
 .list span { color: var(--soft) }
 figure img { display: block; width: 100%; height: auto; border-radius: 14px }
 figcaption { color: var(--soft); margin-top: 10px; font-size: 16px }
-pre { overflow: auto; padding: 22px 24px; border-radius: 14px; background: var(--panel); font: 16px/1.6 ui-monospace, Consolas, monospace }
+.button { display: inline-block; margin-bottom: 34px; padding: 17px 30px; border-radius: 14px; background: var(--tape); color: #201703; font: 700 20px/1.2 Golos, sans-serif; text-decoration: none }
+.button:hover { background: #ffcb62 }
+.steps { display: grid; gap: 14px; margin: 0; padding-left: 26px; max-width: 66ch }
+.steps li::marker { color: var(--tape); font-weight: 700 }
 .note { color: var(--soft); margin: 18px 0; max-width: 66ch }
 footer { color: var(--soft); font-size: 15px; padding: 60px 0 44px }
 </style>
@@ -60,6 +63,7 @@ footer { color: var(--soft); font-size: 15px; padding: 60px 0 44px }
 <main>
   <h1><span>Снял.</span> <span>Склеил.</span> <span>Выложил.</span></h1>
   <p class="lead">Splyka это видеоредактор, который работает прямо на вашем компьютере: без подписки, без водяных знаков и без отправки видео в интернет.</p>
+  <p><a class="button" href="https://github.com/kittqatest-cloud/splyka/releases/latest/download/Splyka.zip">Скачать для Windows</a></p>
   <video src="splyka-promo-ru.mp4" poster="poster-ru.jpg" controls playsinline preload="metadata"></video>
 
   <h2>Что умеет</h2>
@@ -78,12 +82,13 @@ footer { color: var(--soft); font-size: 15px; padding: 60px 0 44px }
   <h2>Как выглядит</h2>
   <figure><img src="shots/editor.jpg" width="1600" height="1000" alt="Окно редактора: медиатека, просмотр, настройки клипа и таймлайн" loading="lazy"><figcaption>Таймлайн, просмотр и настройки клипа в одном окне.</figcaption></figure>
 
-  <h2>Как запустить</h2>
-  <p class="note">Нужны Windows, Node.js 24 и Chrome или Edge. Скачайте код и дважды щёлкните <b>start.cmd</b> или выполните:</p>
-  <pre>npm install
-npm run setup   # FFmpeg, модели и голоса, около 2,5 ГБ
-npm run build
-npm start       # http://localhost:4790</pre>
+  <h2 id="download">Как запустить</h2>
+  <a class="button" href="https://github.com/kittqatest-cloud/splyka/releases/latest/download/Splyka.zip">Скачать для Windows</a>
+  <ol class="steps"><li>Распакуйте архив: правой кнопкой, «Извлечь все».</li><li>Дважды щёлкните <b>Splyka.cmd</b>. Если Windows предупредит о неизвестном издателе, выберите «Подробнее», затем «Выполнить в любом случае».</li><li>Splyka откроется в отдельном окне и один раз предложит скачать FFmpeg, 119 МБ. Модели для субтитров, голоса и других функций скачиваются, когда вы впервые их включаете.</li></ol>
+  <p class="note">Нужны Windows 10 или 11 и Chrome или Edge. Хотите собрать сами, <a href="https://github.com/kittqatest-cloud/splyka">код и указания на GitHub</a>.</p>
+
+  <h2>Монтаж с телефона</h2>
+  <p class="note">На главном экране Splyka нажмите «С телефона» и отсканируйте код. Телефон в той же сети Wi‑Fi откроет редактор в браузере, а всю обработку сделает компьютер.</p>
   <p class="note">Это личный проект. Нейросети работают на видеокарте или процессоре, поэтому на слабом компьютере обработка займёт больше времени.</p>
 </main>
 <footer>Кадры в ролике: Mixkit. Голос за кадром синтезирован. Модели и их лицензии перечислены в README.</footer>

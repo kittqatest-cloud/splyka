@@ -3,4 +3,6 @@ import { App } from './App.tsx'
 import './fonts.ts'
 import './styles.css'
 
-createRoot(document.getElementById('root')!).render(<App />)
+const job = new URLSearchParams(location.search).get('render')
+if (job) void import('./render.ts').then(m => m.renderFor(job))
+else createRoot(document.getElementById('root')!).render(<App />)

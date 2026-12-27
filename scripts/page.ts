@@ -4,6 +4,7 @@ import { join } from 'node:path'
 
 const SITE = 'https://kittqatest-cloud.github.io/splyka/'
 const REPO = 'https://github.com/kittqatest-cloud/splyka'
+const ZIP = `${REPO}/releases/latest/download/Splyka.zip`
 
 interface Page {
   file: string
@@ -21,8 +22,10 @@ interface Page {
   shot: string
   shotAlt: string
   run: string
-  needs: string
-  steps: [string, string]
+  download: string
+  start: [string, string, string]
+  phone: [string, string]
+  source: string
   note: string
   footer: string
 }
@@ -47,8 +50,11 @@ const pages: Record<'uk' | 'en' | 'ru', Page> = {
       ['Звичайний монтаж', 'Ключові кадри, маски, колір, переходи, титри. Експорт до 4K.'],
     ],
     looks: 'Який вигляд має', shot: 'Таймлайн, перегляд і налаштування кліпу в одному вікні. Інтерфейс поки що російською.', shotAlt: 'Вікно редактора: медіатека, перегляд, налаштування кліпу й таймлайн',
-    run: 'Як запустити', needs: 'Потрібні Windows, Node.js 24 і Chrome або Edge. Завантажте код і двічі клацніть <b>start.cmd</b> або виконайте:',
-    steps: ['# FFmpeg, моделі та голоси, близько 2,5 ГБ', '# http://localhost:4790'],
+    run: 'Як запустити',
+    download: 'Завантажити для Windows',
+    start: ['Розпакуйте архів: правою кнопкою, «Видобути все».', 'Двічі клацніть <b>Splyka.cmd</b>. Якщо Windows попередить про невідомого видавця, виберіть «Докладніше», потім «Однаково запустити».', 'Splyka відкриється в окремому вікні й один раз запропонує завантажити FFmpeg, 119 МБ. Моделі для субтитрів, голосу та інших функцій завантажуються, коли ви вперше їх вмикаєте.'],
+    phone: ['Монтаж із телефона', 'На головному екрані Splyka натисніть «С телефона» і відскануйте код. Телефон у тій самій мережі Wi‑Fi відкриє редактор у браузері, а всю обробку зробить комп’ютер.'],
+    source: `Потрібні Windows 10 або 11 і Chrome чи Edge. Хочете зібрати самі, <a href="${REPO}">код і вказівки на GitHub</a>.`,
     note: 'Це особистий проєкт. Нейромережі працюють на відеокарті або процесорі, тож на слабкому комп’ютері обробка триватиме довше.',
     footer: 'Кадри в ролику: Mixkit. Голос за кадром синтезований. Моделі та їхні ліцензії перелічено в README.',
   },
@@ -71,8 +77,11 @@ const pages: Record<'uk' | 'en' | 'ru', Page> = {
       ['Everyday editing', 'Keyframes, masks, colour, transitions, titles. Export up to 4K.'],
     ],
     looks: 'How it looks', shot: 'Timeline, preview and clip settings in one window. The interface is in Russian for now.', shotAlt: 'The editor window: media library, preview, clip settings and timeline',
-    run: 'How to run it', needs: 'You need Windows, Node.js 24 and Chrome or Edge. Download the code and double-click <b>start.cmd</b>, or run:',
-    steps: ['# FFmpeg, models and voices, about 2.5 GB', '# http://localhost:4790'],
+    run: 'How to run it',
+    download: 'Download for Windows',
+    start: ['Extract the archive: right-click it and choose “Extract All”.', 'Double-click <b>Splyka.cmd</b>. If Windows warns about an unknown publisher, choose “More info”, then “Run anyway”.', 'Splyka opens in a window of its own and offers to download FFmpeg once, 119 MB. The models for captions, voices and other features are downloaded when you first turn them on.'],
+    phone: ['Edit from your phone', 'On the first screen of Splyka press “С телефона” (from a phone) and scan the code. A phone in the same Wi‑Fi network opens the editor in its browser, and the computer does all the processing.'],
+    source: `You need Windows 10 or 11 and Chrome or Edge. To build it yourself, see the <a href="${REPO}">code and instructions on GitHub</a>.`,
     note: 'This is a personal project. The neural networks run on the graphics card or the processor, so a slow computer needs more time.',
     footer: 'Footage in the video: Mixkit. The narrator is a synthetic voice. The models and their licences are listed in the README.',
   },
@@ -95,8 +104,11 @@ const pages: Record<'uk' | 'en' | 'ru', Page> = {
       ['Обычный монтаж', 'Ключевые кадры, маски, цвет, переходы, титры. Экспорт до 4K.'],
     ],
     looks: 'Как выглядит', shot: 'Таймлайн, просмотр и настройки клипа в одном окне.', shotAlt: 'Окно редактора: медиатека, просмотр, настройки клипа и таймлайн',
-    run: 'Как запустить', needs: 'Нужны Windows, Node.js 24 и Chrome или Edge. Скачайте код и дважды щёлкните <b>start.cmd</b> или выполните:',
-    steps: ['# FFmpeg, модели и голоса, около 2,5 ГБ', '# http://localhost:4790'],
+    run: 'Как запустить',
+    download: 'Скачать для Windows',
+    start: ['Распакуйте архив: правой кнопкой, «Извлечь все».', 'Дважды щёлкните <b>Splyka.cmd</b>. Если Windows предупредит о неизвестном издателе, выберите «Подробнее», затем «Выполнить в любом случае».', 'Splyka откроется в отдельном окне и один раз предложит скачать FFmpeg, 119 МБ. Модели для субтитров, голоса и других функций скачиваются, когда вы впервые их включаете.'],
+    phone: ['Монтаж с телефона', 'На главном экране Splyka нажмите «С телефона» и отсканируйте код. Телефон в той же сети Wi‑Fi откроет редактор в браузере, а всю обработку сделает компьютер.'],
+    source: `Нужны Windows 10 или 11 и Chrome или Edge. Хотите собрать сами, <a href="${REPO}">код и указания на GitHub</a>.`,
     note: 'Это личный проект. Нейросети работают на видеокарте или процессоре, поэтому на слабом компьютере обработка займёт больше времени.',
     footer: 'Кадры в ролике: Mixkit. Голос за кадром синтезирован. Модели и их лицензии перечислены в README.',
   },
@@ -134,7 +146,10 @@ h2 { font: 800 clamp(44px, 6vw, 72px)/.95 Sofia, sans-serif; margin: 88px 0 26px
 .list span { color: var(--soft) }
 figure img { display: block; width: 100%; height: auto; border-radius: 14px }
 figcaption { color: var(--soft); margin-top: 10px; font-size: 16px }
-pre { overflow: auto; padding: 22px 24px; border-radius: 14px; background: var(--panel); font: 16px/1.6 ui-monospace, Consolas, monospace }
+.button { display: inline-block; margin-bottom: 34px; padding: 17px 30px; border-radius: 14px; background: var(--tape); color: #201703; font: 700 20px/1.2 Golos, sans-serif; text-decoration: none }
+.button:hover { background: #ffcb62 }
+.steps { display: grid; gap: 14px; margin: 0; padding-left: 26px; max-width: 66ch }
+.steps li::marker { color: var(--tape); font-weight: 700 }
 .note { color: var(--soft); margin: 18px 0; max-width: 66ch }
 footer { color: var(--soft); font-size: 15px; padding: 60px 0 44px }`
 
@@ -167,6 +182,7 @@ ${css}
 <main>
   <h1>${p.heading.map(w => `<span>${w}</span>`).join(' ')}</h1>
   <p class="lead">${p.lead}</p>
+  <p><a class="button" href="${ZIP}">${p.download}</a></p>
   <video src="${p.video}" poster="${p.poster}" controls playsinline preload="metadata"></video>
 
   <h2>${p.can}</h2>
@@ -177,12 +193,13 @@ ${p.features.map(([name, text]) => `    <li><b>${name}</b><span>${text}</span></
   <h2>${p.looks}</h2>
   <figure><img src="shots/editor.jpg" width="1600" height="1000" alt="${p.shotAlt}" loading="lazy"><figcaption>${p.shot}</figcaption></figure>
 
-  <h2>${p.run}</h2>
-  <p class="note">${p.needs}</p>
-  <pre>npm install
-npm run setup   ${p.steps[0]}
-npm run build
-npm start       ${p.steps[1]}</pre>
+  <h2 id="download">${p.run}</h2>
+  <a class="button" href="${ZIP}">${p.download}</a>
+  <ol class="steps">${p.start.map(step => `<li>${step}</li>`).join('')}</ol>
+  <p class="note">${p.source}</p>
+
+  <h2>${p.phone[0]}</h2>
+  <p class="note">${p.phone[1]}</p>
   <p class="note">${p.note}</p>
 </main>
 <footer>${p.footer}</footer>

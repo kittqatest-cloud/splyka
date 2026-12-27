@@ -12,14 +12,17 @@ import { Processing } from './Processing.tsx'
 import { EnlargeSettings, FollowSettings, SmoothSettings, SteadySettings, TrackSettings } from './Smart.tsx'
 import { prepareSpeech } from './VoicePanel.tsx'
 import { Icon } from './Icon.tsx'
+import { SheetClose } from './SidePanel.tsx'
 import { Check, Color, Section, Segmented, Select, Slider } from './fields.tsx'
 
 export function Inspector() {
   const project = useStore(s => s.project)!
   const selection = useStore(s => s.selection)
   const found = selection.length === 1 ? findClip(project, selection[0]) : undefined
+  const sheet = useStore(s => s.sheet)
   return (
-    <aside className="inspector" aria-label="Настройки">
+    <aside className="inspector" aria-label="Настройки" data-sheet={sheet === 'settings' || undefined}>
+      <SheetClose />
       {selection.length > 1 ? <p className="hint">Выделено клипов: {selection.length}. Их можно двигать, дублировать и удалять вместе.</p>
         : !found ? <ProjectSettings />
           : found.clip.type === 'text' ? <TextSettings key={found.clip.id} clip={found.clip} track={found.track} />

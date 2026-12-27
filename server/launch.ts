@@ -1,10 +1,11 @@
 // The installed program: starts the server in this process and shows the editor in a window of its own.
 // Closing that window ends the program. `--quit` ends a running one, the installer uses it before an update.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { findBrowser } from './browser.ts'
 
 const home = process.env.SPLYKA_HOME ?? join(process.env.LOCALAPPDATA ?? homedir(), 'Splyka')
 const FIRST = 4790
@@ -24,8 +25,7 @@ const isFree = (port: number) => new Promise<boolean>(done => {
 /** Chrome or Edge without the address bar. The export needs one of them. */
 function openWindow(port: number): ChildProcess | null {
   const url = `http://localhost:${port}/`
-  const places = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(p => p !== undefined)
-  const browser = ['Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Application/msedge.exe'].flatMap(file => places.map(p => join(p, file))).find(existsSync)
+  const browser = findBrowser()
   if (!browser) {
     spawn('explorer.exe', [url], { stdio: 'ignore' })
     return null
@@ -50,7 +50,7 @@ if (process.argv.includes('--quit')) {
   await leave()
 }
 if (port) {
-  openWindow(port)
+  await fetch(`http://127.0.0.1:${port}/api/window`, { method: 'POST', headers: { 'x-skleyka': '1' } }).catch(() => {})
   await leave()
 }
 
@@ -72,11 +72,25 @@ Object.assign(process.env, { PORT: String(chosen), SPLYKA_HOME: home })
 process.env.SKLEYKA_DATA ??= join(home, 'data')
 process.env.SPLYKA_TOOLS ??= join(home, 'tools')
 process.env.SPLYKA_EXPORTS ??= join(homedir(), 'Videos', 'Splyka')
-const { onQuit } = await import('./index.ts')
+const { program } = await import('./index.ts')
+const { isPhoneOn } = await import('./phone.ts')
 
+let window: ChildProcess | null = null
+program.window = () => {
+  window = openWindow(chosen)
+  const opened = window
+  opened?.on('exit', () => {
+    // A second start may have opened a new window of the same browser process.
+    if (window !== opened) return
+    if (!isPhoneOn()) process.exit(0)
+    console.log('\n  Редактор закрыт, но доступ с телефона включён, поэтому Splyka продолжает работать.\n  Чтобы закончить, закройте это окно.\n')
+  })
+}
+program.quit = () => {
+  window?.kill()
+  process.exit(0)
+}
 if (!process.argv.includes('--no-window')) {
-  const window = openWindow(chosen)
-  onQuit(() => window?.kill())
+  program.window()
   console.log('\n  Splyka открыта в отдельном окне.\n  Это окно можно свернуть. Когда вы закроете редактор, оно закроется само.\n')
-  window?.on('exit', () => process.exit(0))
 }
