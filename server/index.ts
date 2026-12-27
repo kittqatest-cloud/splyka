@@ -1,4 +1,5 @@
 import { rememberLang } from './say.ts'
+import { hasShortcut, makeShortcut } from './shortcut.ts'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -377,6 +378,12 @@ app.post('/api/reveal', json, (req, res) => {
   if (!existsSync(file)) return void res.status(404).end()
   spawn('explorer.exe', [`/select,${file}`], { detached: true, stdio: 'ignore' }).unref()
   res.json({ ok: true })
+})
+
+app.get('/api/shortcut', async (_req, res) => void res.json({ made: await hasShortcut() }))
+app.post('/api/shortcut', async (_req, res) => {
+  await makeShortcut()
+  res.json({ made: true })
 })
 
 app.use(express.static(paths.dist))

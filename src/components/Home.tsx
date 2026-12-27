@@ -3,7 +3,7 @@ import mark from '../../brand/splyka-mark.svg'
 import type { Aspect, ProjectSummary } from '../../shared/types.ts'
 import { api } from '../api.ts'
 import { onPhone } from '../device.ts'
-import { createProject, openStorage, report } from '../store.ts'
+import { createProject, notify, openStorage, report } from '../store.ts'
 import { clock } from './fields.tsx'
 import { Icon, IconButton } from './Icon.tsx'
 import { PhoneDialog } from './PhoneDialog.tsx'
@@ -23,8 +23,23 @@ export function Logo() {
 export function Home() {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null)
   const [pairing, setPairing] = useState(false)
+  // Unknown until the server answers, so that the button does not flash.
+  const [shortcut, setShortcut] = useState<'made' | 'none' | 'making' | null>(null)
   const load = () => api.projects().then(setProjects, report)
-  useEffect(() => void load(), [])
+  useEffect(() => {
+    void load()
+    if (!onPhone) api.shortcut().then(r => setShortcut(r.made ? 'made' : 'none'), () => {})
+  }, [])
+  const makeShortcut = () => {
+    setShortcut('making')
+    api.makeShortcut().then(() => {
+      setShortcut('made')
+      notify(tr('Ярлык Splyka Editor появился на рабочем столе.'))
+    }, error => {
+      setShortcut('none')
+      report(error)
+    })
+  }
 
   const remove = async (p: ProjectSummary) => {
     if (!confirm(tr('Убрать проект «{0}»? Он останется в корзине Splyka.', p.name))) return
@@ -34,7 +49,7 @@ export function Home() {
 
   return (
     <main className="home">
-      <header><Logo /><span><button type="button" className="quiet" lang={lang === 'ru' ? 'en' : 'ru'} onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>{lang === 'ru' ? 'English' : 'Русский'}</button>{!onPhone && <><button type="button" className="quiet" onClick={openStorage}>{tr('Место на диске')}</button><button type="button" onClick={() => setPairing(true)}><Icon name="phone" size={16} />{tr('С телефона')}</button></>}</span></header>
+      <header><Logo /><span><button type="button" className="quiet" lang={lang === 'ru' ? 'en' : 'ru'} onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>{lang === 'ru' ? 'English' : 'Русский'}</button>{!onPhone && <>{(shortcut === 'none' || shortcut === 'making') && <button type="button" className="quiet" disabled={shortcut === 'making'} title={tr('На рабочем столе, для быстрого запуска')} onClick={makeShortcut}>{tr('Создать ярлык')}</button>}<button type="button" className="quiet" onClick={openStorage}>{tr('Место на диске')}</button><button type="button" onClick={() => setPairing(true)}><Icon name="phone" size={16} />{tr('С телефона')}</button></>}</span></header>
       {pairing && <PhoneDialog onClose={() => setPairing(false)} />}
       <h1>{tr('Новый ролик')}</h1>
       <div className="formats">

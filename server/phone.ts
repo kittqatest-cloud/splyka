@@ -116,7 +116,7 @@ function pair(req: Request, res: Response) {
 }
 
 /** What a phone may not do: open windows on this computer, delete for good, change the access itself. */
-const FORBIDDEN = /^\/api\/(pick|reveal|quit|window|phone|storage)(\/|$)/i
+const FORBIDDEN = /^\/api\/(pick|reveal|quit|window|phone|storage|shortcut)(\/|$)/i
 
 /** True for requests that came through the port of the phone access. */
 export const isPhone = (req: Request) => server !== null && req.socket.localPort === port

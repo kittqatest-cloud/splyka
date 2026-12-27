@@ -216,6 +216,10 @@ export const ENGLISH: Record<string, string> = {
   'Включено': 'On',
   '{0}, точное значение': '{0}, exact value',
   // Home
+  'Создать ярлык': 'Create a shortcut',
+  'На рабочем столе, для быстрого запуска': 'On the desktop, for a quick start',
+  'Ярлык Splyka Editor появился на рабочем столе.': 'The Splyka Editor shortcut is on the desktop.',
+  'Не удалось создать ярлык: Windows или антивирус не разрешили.': 'Could not create the shortcut: Windows or the antivirus did not allow it.',
   'Вертикальный': 'Vertical',
   'Горизонтальный': 'Horizontal',
   'YouTube, экран': 'YouTube, screen',

@@ -18,6 +18,7 @@ Everything runs on this computer. Media files are never uploaded anywhere.
 
 **[Download the zip for Windows](https://github.com/kittqatest-cloud/splyka/releases/latest/download/Splyka.zip)**, extract it and double-click `Splyka.cmd`.
 Needs Windows 10 or 11 and Chrome or Edge. FFmpeg and the models are downloaded when they are needed for the first time.
+“Create a shortcut” on the first screen puts `Splyka Editor` on the desktop.
 Projects and models are kept in `%LOCALAPPDATA%\Splyka`, finished videos in `Videos\Splyka`.
 
 From the source, with Node.js 24 or newer: double-click `start.cmd`, or
@@ -42,6 +43,7 @@ The connection is plain http inside the home network, so do not turn it on in a 
 - `server/transcribe-worker.ts` captions: a fast model for 25 European languages, Whisper for the others; `server/speech-pieces.ts` splits the sound and fits words to the voice
 - `server/supertonic.ts` voiceover
 - `server/phone.ts` who gets in from the network, `server/render.ts` export without a window for a phone
+- `server/shortcut.ts` the shortcut on the desktop
 - `server/models.ts` what is downloaded, from where and with which checksums
 - `server/launch.ts` start of the packaged program, `installer/` builds the zip and an unpublished MSI installer (WiX 5)
 - `server/*-worker.ts` one process per model: matting, denoise, speech, transcribe
