@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { frameSize, projectDuration } from '../../shared/timeline.ts'
 import { api } from '../api.ts'
+import { videoMade } from './Guide.tsx'
 import { onPhone } from '../device.ts'
 import { bitrate, exportProject, supported, type ExportOptions } from '../engine/exporter.ts'
 import { player } from '../engine/player.ts'
@@ -67,6 +68,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         setProgress({ done, stage, left: spent > 2 && done > 0.02 ? (spent / done) * (1 - done) : null })
       }
       setResult(await (onPhone ? onComputer(show, abort.current.signal) : exportProject(project, media, options, show, abort.current.signal)))
+      videoMade(project.id)
     } catch (e) {
       if (!abort.current.signal.aborted) {
         console.error(e)

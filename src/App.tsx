@@ -5,6 +5,7 @@ import { Home } from './components/Home.tsx'
 import { ModelDialog } from './components/ModelDialog.tsx'
 import { StorageDialog } from './components/StorageDialog.tsx'
 import { closeProject, leaveProject, openProject, report, useStore } from './store.ts'
+import { Icon } from './components/Icon.tsx'
 import { tr } from './lang.ts'
 
 const idFromHash = () => /^#\/p\/([\w-]+)$/.exec(location.hash)?.[1]
@@ -57,6 +58,7 @@ export function App() {
             notice.action!.run()
             useStore.setState({ notice: null })
           }}>{notice.action.label}</button>}
+          <button type="button" className="close" aria-label={tr('Закрыть')} onClick={() => useStore.setState({ notice: null })}><Icon name="close" size={16} /></button>
         </div>
       )}
     </>

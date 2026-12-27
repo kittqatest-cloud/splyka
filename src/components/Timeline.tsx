@@ -11,6 +11,7 @@ import {
 import { ClipMenu } from './ClipMenu.tsx'
 import { clock } from './fields.tsx'
 import { Icon, IconButton } from './Icon.tsx'
+import { onPhone } from '../device.ts'
 import { tr } from '../lang.ts'
 
 export const MEDIA_DRAG = 'application/x-skleyka-media'
@@ -289,7 +290,7 @@ export function Timeline({ children }: { children?: ReactNode }) {
           <IconButton icon="undo" label={tr('Отменить (Ctrl+Z)')} onClick={undo} disabled={!canUndo} />
           <IconButton icon="redo" label={tr('Повторить (Ctrl+Shift+Z)')} onClick={redo} disabled={!canRedo} />
           <i className="divider" />
-          <IconButton icon="split" label={tr('Разрезать под курсором (S)')} onClick={splitAtPlayhead} disabled={!total} />
+          <IconButton icon="split" label={tr('Разрезать под курсором (S)')} onClick={splitAtPlayhead} disabled={!total} guide="trim" />
           <IconButton icon="flag" label={tr('Метка под курсором (M)')} onClick={toggleMarker} disabled={!total} />
           <IconButton icon="copy" label={tr('Дублировать (Ctrl+D)')} onClick={duplicateSelected} disabled={!selection.length} />
           <IconButton icon="trash" label={tr('Удалить (Delete)')} onClick={() => removeSelected(false)} disabled={!selection.length} />
@@ -371,7 +372,7 @@ export function Timeline({ children }: { children?: ReactNode }) {
               </div>
             ))}
             {drag && drag.trackId === null && <div className="new-lane">{tr('Отпустите, чтобы создать новую дорожку')}</div>}
-            {total === 0 && <p className="empty-timeline">{tr('Перетащите сюда видео из медиатеки или дважды щёлкните по файлу.')}</p>}
+            {total === 0 && <p className="empty-timeline">{onPhone ? tr('Здесь появятся ваши клипы') : tr('Перетащите сюда видео из медиатеки или дважды щёлкните по файлу.')}</p>}
             {snapLine !== null && <i className="snap-line" style={{ left: snapLine * zoom }} />}
             <div className="playhead" ref={playhead} />
           </div>

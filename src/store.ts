@@ -234,7 +234,7 @@ const size = (bytes: number) => (bytes >= 1e9 ? tr('{0} ГБ', (bytes / 1e9).toF
 export const openStorage = () => set({ storageOpen: true })
 
 /** Shows imported files and tells about copies, which take disk space twice. */
-function accept(results: ImportResult[]) {
+function accept(results: ImportResult[], placed = false) {
   const known = new Set(get().media.map(m => m.id))
   const fresh = results.map(r => r.media).filter((m, i, all) => !known.has(m.id) && all.findIndex(x => x.id === m.id) === i)
   set(s => ({ media: [...s.media, ...fresh] }))
@@ -243,28 +243,50 @@ function accept(results: ImportResult[]) {
   const twice = results.filter(r => r.existed)
   if (copied > 50e6 && !onPhone)
     notify(tr('Сделана копия на {0}. Чтобы не занимать место дважды, добавляйте файлы кнопкой «Добавить файлы».', size(copied)), { label: tr('Место на диске'), run: openStorage })
-  else if (twice.length) notify(twice.length === 1 ? tr('«{0}» уже есть в медиатеке, вторая копия не создана.', twice[0].media.name) : tr('Уже были в медиатеке: {0}. Вторые копии не созданы.', twice.length))
+  // A file that goes to the timeline anyway needs no explanation.
+  else if (twice.length && !placed) notify(twice.length === 1 ? tr('«{0}» уже есть в медиатеке, вторая копия не создана.', twice[0].media.name) : tr('Уже были в медиатеке: {0}. Вторые копии не созданы.', twice.length))
 }
 
 /** Opens the Windows file dialog: files from the same drive are added without a copy. */
-export async function pickFiles() {
-  accept(await api.pick())
+/** With `place` the files go to the timeline as soon as they are ready. */
+export async function pickFiles(place = false) {
+  const results = await api.pick()
+  accept(results, place)
+  if (place) await placeFiles(results)
+}
+/** One after another, in the order in which they were chosen. */
+async function placeFiles(results: ImportResult[]) {
+  const id = get().project?.id
+  for (const { media } of results) {
+    try {
+      const ready = await whenReady(media)
+      if (!id || get().project?.id !== id) return
+      addMedia(ready)
+    } catch (error) {
+      report(error)
+    }
+  }
 }
 
-export async function importFiles(files: File[]) {
-  const results: ImportResult[] = []
-  await Promise.all(files.map(async file => {
-    const id = uid()
-    set(s => ({ uploads: [...s.uploads, { id, name: file.name, progress: 0 }] }))
+export async function importFiles(files: File[], place = onPhone && !duration()) {
+  const results: (ImportResult | undefined)[] = []
+  const list = files.map(file => ({ id: uid(), file }))
+  set(s => ({ uploads: [...s.uploads, ...list.map(({ id, file }) => ({ id, name: file.name, progress: 0 }))] }))
+  const send = async ({ id, file }: (typeof list)[number], i: number) => {
     try {
-      results.push(await api.importMedia(file, progress => set(s => ({ uploads: s.uploads.map(u => (u.id === id ? { ...u, progress } : u)) }))))
+      results[i] = await api.importMedia(file, progress => set(s => ({ uploads: s.uploads.map(u => (u.id === id ? { ...u, progress } : u)) })))
     } catch (error) {
       report(error)
     } finally {
       set(s => ({ uploads: s.uploads.filter(u => u.id !== id) }))
     }
-  }))
-  accept(results)
+  }
+  // A phone sends one file at a time: several large videos at once may be too much for its browser.
+  if (onPhone) for (const [i, one] of list.entries()) await send(one, i)
+  else await Promise.all(list.map(send))
+  const done = results.filter(r => r !== undefined)
+  accept(done, place)
+  if (place) await placeFiles(done)
 }
 
 /** Starts making a processed version unless it is already there. */

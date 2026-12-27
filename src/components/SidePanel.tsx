@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { clipEnd, toSrt } from '../../shared/timeline.ts'
 import type { Media, MediaClip, TextClip, TextStyle, TranscribeJob } from '../../shared/types.ts'
 import { api, askModel, mediaUrl } from '../api.ts'
-import { onPhone } from '../device.ts'
+import { GALLERY, onPhone } from '../device.ts'
 import { drawFrame } from '../engine/compositor.ts'
 import { player } from '../engine/player.ts'
 import { loadFonts } from '../fonts.ts'
@@ -18,8 +18,6 @@ import { VoicePanel } from './VoicePanel.tsx'
 import { WordsPanel } from './WordsPanel.tsx'
 import { tr } from '../lang.ts'
 
-/** Without the general word for pictures an iPhone gives its photos as JPEG, not HEIC. No sound here: then it offers the gallery first. */
-const GALLERY = 'video/*,image/jpeg,image/png,image/webp'
 
 const TABS: [Panel, string, string][] = [['media', tr('Медиа'), tr('Медиатека')], ['text', tr('Текст'), tr('Текст')], ['captions', tr('Субтитры'), tr('Автоматические субтитры')], ['words', tr('По тексту'), tr('Монтаж по тексту')], ['voice', tr('Голос'), tr('Озвучка и запись голоса')], ['stickers', tr('Стикеры'), tr('Стикеры')]]
 
@@ -31,7 +29,7 @@ export function SidePanel() {
   return (
     <aside className="side" data-sheet={sheet === 'panel' || undefined}>
       <nav className="rail" role="tablist" aria-orientation="vertical">
-        {TABS.map(([id, name]) => <button type="button" role="tab" key={id} aria-selected={panel === id} onClick={() => open(id)}><Icon name={id} size={21} />{name}</button>)}
+        {TABS.map(([id, name]) => <button type="button" role="tab" key={id} aria-selected={panel === id} data-guide={id === 'text' || id === 'captions' ? 'text' : id === 'media' ? 'music' : undefined} onClick={() => open(id)}><Icon name={id} size={21} />{name}</button>)}
       </nav>
       <div className="side-body">
         <SheetClose />
@@ -65,8 +63,8 @@ function MediaPanel() {
   }
   return (
     <>
-      <button type="button" className="wide add" disabled={picking} onClick={onPhone ? () => input.current!.click() : pick}><Icon name={onPhone ? 'image' : 'plus'} size={16} />{picking ? tr('Выберите файлы в окне Windows') : onPhone ? tr('Из галереи') : tr('Добавить файлы')}</button>
-      {onPhone && <button type="button" className="wide" onClick={() => sounds.current!.click()}><Icon name="plus" size={16} />{tr('Музыка и файлы')}</button>}
+      <button type="button" className="wide add" data-guide={onPhone ? undefined : 'music'} disabled={picking} onClick={onPhone ? () => input.current!.click() : pick}><Icon name={onPhone ? 'image' : 'plus'} size={16} />{picking ? tr('Выберите файлы в окне Windows') : onPhone ? tr('Из галереи') : tr('Добавить файлы')}</button>
+      {onPhone && <button type="button" className="wide" data-guide="music" onClick={() => sounds.current!.click()}><Icon name="plus" size={16} />{tr('Музыка и файлы')}</button>}
       {onPhone && <input ref={sounds} type="file" hidden multiple accept="audio/*,.mp3,.m4a,.wav,.aac,.flac,.mp4,.mov" onChange={e => {
         void importFiles([...(e.target.files ?? [])])
         e.target.value = ''

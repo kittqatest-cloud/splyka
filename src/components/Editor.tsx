@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { projectDuration } from '../../shared/timeline.ts'
 import { player } from '../engine/player.ts'
-import { copySelected, cutSelected, duplicateSelected, duration, importFiles, paste, pasteLook, redo, removeSelected, setProject, splitAtPlayhead, toggleMarker, undo, useStore } from '../store.ts'
+import { copySelected, cutSelected, duplicateSelected, duration, importFiles, notify, paste, pasteLook, redo, removeSelected, setProject, splitAtPlayhead, toggleMarker, undo, useStore } from '../store.ts'
 import { ExportDialog } from './ExportDialog.tsx'
 import { Logo } from './Home.tsx'
+import { Guide } from './Guide.tsx'
 import { Icon, IconButton } from './Icon.tsx'
 import { Inspector } from './Inspector.tsx'
 import { Preview, toggleFull } from './Preview.tsx'
@@ -82,7 +83,7 @@ export function Editor({ onHome }: { onHome: () => void }) {
         <input className="project-name" aria-label={tr('Название проекта')} value={project.name} onChange={e => setProject({ name: e.target.value })} />
         <span className="saved" role="status" data-busy={!saved || undefined}>{saved ? tr('Сохранено') : tr('Сохраняю…')}</span>
         <IconButton icon="keys" label={tr('Горячие клавиши (?)')} onClick={() => setHelp(true)} />
-        <button type="button" className="primary" disabled={!projectDuration(project)} onClick={() => setExporting(true)}><Icon name="upload" size={16} />{tr('Экспорт')}</button>
+        <button type="button" className="primary" data-guide="export" aria-disabled={!projectDuration(project)} onClick={() => (projectDuration(project) ? setExporting(true) : notify(tr('Ролик пока пустой. Сначала добавьте видео или фото.')))}><Icon name="upload" size={16} />{tr('Экспорт')}</button>
       </header>
       <SidePanel />
       <Preview />
@@ -97,6 +98,7 @@ export function Editor({ onHome }: { onHome: () => void }) {
           e.preventDefault()
           resize(e.currentTarget.parentElement!.offsetHeight + step)
         }} />
+        <Guide />
       </Timeline>
       {help && <Shortcuts onClose={() => setHelp(false)} />}
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}

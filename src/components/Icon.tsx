@@ -28,9 +28,9 @@ export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   )
 }
 
-export function IconButton(props: { icon: IconName; label: string; onClick: () => void; disabled?: boolean; pressed?: boolean; size?: number }) {
+export function IconButton(props: { icon: IconName; label: string; onClick: () => void; disabled?: boolean; pressed?: boolean; size?: number; guide?: string }) {
   return (
-    <button type="button" className="icon-button" title={props.label} aria-label={props.label} aria-pressed={props.pressed} disabled={props.disabled} onClick={props.onClick}>
+    <button type="button" className="icon-button" title={props.label} aria-label={props.label} aria-pressed={props.pressed} disabled={props.disabled} data-guide={props.guide} onClick={props.onClick}>
       <Icon name={props.icon} size={props.size} />
     </button>
   )

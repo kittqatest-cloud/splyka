@@ -11,6 +11,7 @@ import { ColorSettings } from './Looks.tsx'
 import { AnimatedSlider, KeyBar, SpeedCurve } from './Motion.tsx'
 import { Processing } from './Processing.tsx'
 import { EnlargeSettings, FollowSettings, SmoothSettings, SteadySettings, TrackSettings } from './Smart.tsx'
+import { setGuide, useGuideOn } from './Guide.tsx'
 import { prepareSpeech } from './VoicePanel.tsx'
 import { Icon } from './Icon.tsx'
 import { SheetClose } from './SidePanel.tsx'
@@ -34,6 +35,7 @@ export function Inspector() {
 }
 
 function ProjectSettings() {
+  const guided = useGuideOn()
   const project = useStore(s => s.project)!
   const shapes = ([['9:16', tr('вертикальная')], ['1:1', tr('квадрат')], ['4:5', tr('для ленты')], ['16:9', tr('горизонтальная')]] as [Project['aspect'], string][]).filter(([aspect]) => aspect !== project.aspect)
   const filled = project.tracks.some(t => t.kind === 'video' && t.clips.length)
@@ -45,6 +47,7 @@ function ProjectSettings() {
       <Segmented label={tr('Поля вокруг видео')} value={project.backdrop ?? 'none'} onChange={v => setProject({ backdrop: v === 'none' ? undefined : v })} options={[['none', tr('Цвет')], ['blur', tr('Размытие')]]} />
       {project.backdrop !== 'blur' && <Color label={tr('Цвет полей')} value={project.background} onChange={background => setProject({ background })} />}
       {!!project.markers?.length && <button type="button" className="quiet" onClick={clearMarkers}>{tr('Убрать все метки (')}{project.markers.length})</button>}
+      <Check label={tr('Подсказывать следующий шаг')} value={guided} onChange={setGuide} />
       <p className="hint">{tr('Выделите клип, чтобы изменить его размер, скорость, звук или стиль.')}</p>
     </Section>
     {filled && (

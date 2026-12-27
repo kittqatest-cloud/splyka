@@ -48,6 +48,7 @@ The connection is plain http inside the home network, so do not turn it on in a 
 - `server/launch.ts` start of the packaged program, `installer/` builds the zip and an unpublished MSI installer (WiX 5)
 - `server/*-worker.ts` one process per model: matting, denoise, speech, transcribe
 - `src/lang.ts` picks the language and `src/english.ts` has the English texts; the Russian ones are the keys, and a test finds missing ones
+- `shared/guide.ts` works out the next step of a new video, `src/components/Guide.tsx` shows it
 - `src/engine/compositor.ts` draws a frame; the preview and the export share it
 - `src/engine/effects.ts` colour and masks in one WebGL shader, `src/engine/transitions.ts` joins two clips
 - `server/motion.ts` measures the camera path, `shared/motion.ts` smooths it, `src/engine/steady.ts` gives it to the drawing code

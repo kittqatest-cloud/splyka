@@ -28,7 +28,7 @@ button, .button {
   background: var(--raised); color: var(--ink); text-decoration: none; cursor: pointer; white-space: nowrap; transition: background .12s, color .12s;
 }
 button:hover:not(:disabled), .button:hover { background: var(--lift); }
-button:disabled { opacity: .35; cursor: default; }
+button:disabled, button[aria-disabled=true] { opacity: .35; cursor: default; }
 svg { flex: none; }
 :focus-visible { outline: 2px solid var(--tape); outline-offset: 1px; }
 .primary { background: var(--tape); color: var(--tape-ink); font-weight: 700; }
@@ -200,7 +200,8 @@ label.row { cursor: pointer; }
 .transport b { color: var(--ink); font-weight: 500; }
 .transport .play { width: 38px; height: 34px; padding: 0; }
 
-.empty-frame { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 5px; padding: 16px; background: var(--panel); border-radius: 10px; color: var(--soft); text-align: center; pointer-events: none; }
+.empty-frame { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 5px; padding: 16px; background: var(--panel); border-radius: 10px; color: var(--soft); text-align: center; white-space: normal; font-weight: 400; line-height: 1.35; width: 100%; }
+.empty-frame progress { width: min(180px, 70%); }
 .empty-frame svg { margin-bottom: 8px; color: var(--tape); }
 .empty-frame b { color: var(--ink); font-size: 15px; }
 .preview:fullscreen .selection, .preview:fullscreen .object { display: none; }
@@ -274,6 +275,7 @@ label.row { cursor: pointer; }
 .drop { position: fixed; inset: 10px; display: grid; place-items: center; border: 3px dashed var(--tape); border-radius: 12px; background: #000b; font-size: 20px; font-weight: 700; z-index: 10; pointer-events: none; }
 
 .notice button { background: #1c1c1c; color: #fff; }
+.notice .close { background: none; color: #1c1c1c; padding: 9px; margin: -4px -8px -4px 0; }
 .storage-list { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow: auto; }
 .storage-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto 30px; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .storage-list b, .storage-list small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
@@ -390,6 +392,18 @@ label.row { cursor: pointer; }
 .work { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: #000b; }
 .work > div { display: grid; gap: 14px; justify-items: start; width: min(380px, calc(100vw - 40px)); padding: 22px; border-radius: 16px; background: var(--panel); }
 .work b { font-size: 17px; }
+
+/* The next step: a line above the timeline and a ring around the button it means. */
+.guide-bar { display: flex; align-items: center; gap: 10px; margin: 6px 8px 0; padding: 5px 6px 5px 12px; border-radius: 10px; background: #2b2820; color: var(--ink); line-height: 1.25; }
+.guide-bar small { color: var(--tape); font-weight: 600; white-space: nowrap; }
+.guide-bar span { flex: 1; min-width: 0; }
+.guide-bar button { padding: 6px 11px; white-space: nowrap; }
+.guide-bar .icon-button { padding: 6px; }
+.guide-bar .go { background: var(--tape); color: var(--tape-ink); font-weight: 600; }
+[data-next=add] [data-guide=add], [data-next=trim] [data-guide=trim], [data-next=text] [data-guide=text], [data-next=music] [data-guide=music], [data-next=export] [data-guide=export] { box-shadow: 0 0 0 2px var(--tape); animation: next 1.8s ease-in-out infinite; }
+[data-next=export] [data-guide=export] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--tape); }
+@keyframes next { 50% { box-shadow: 0 0 0 2px var(--tape), 0 0 0 7px #f5b83d40; } }
+@media (prefers-reduced-motion: reduce) { [data-guide] { animation: none !important; } }
 
 /* A phone: the picture, the timeline and the row of panels under a thumb. A panel opens over the timeline. */
 @media (max-width: 760px) {
