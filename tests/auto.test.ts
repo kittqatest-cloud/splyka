@@ -66,6 +66,19 @@ test('a lively video from photos alone is quick, moves all the time and shows ev
   }
 })
 
+test('a song that is too short goes on from its full part without losing the beat', () => {
+  const [media, looks] = pile()
+  const step = 60 / 128
+  const songs = autoEdit(input('dynamic', 90, [...media, video('d', 60), video('e', 60)], [...looks, ['d', look(60)], ['e', look(60)]], { music: beats(128, 41) })).at(-1)!.clips as MediaClip[]
+  assert.ok(songs.length >= 3)
+  near(songs[0].duration + songs[1].duration + songs.slice(2).reduce((n, c) => n + c.duration, 0), 90, 0.05)
+  // The place in the bar, counted from the very first beat, never jumps.
+  for (const c of songs) {
+    const shift = (c.start - c.offset - songs[0].start + songs[0].offset) / (4 * step)
+    near(shift, Math.round(shift), 0.02)
+  }
+})
+
 test('blurred stretches and copies of a photo are left out', () => {
   const media = [video('a', 40), photo('p'), photo('q'), photo('r')]
   const same = '01'.repeat(32)

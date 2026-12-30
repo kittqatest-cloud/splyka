@@ -110,6 +110,6 @@ The zip has Node.js (MIT) and the Visual C++ runtime of Microsoft.
 npm packages include sherpa-onnx (Apache 2.0), ONNX Runtime (MIT), Mediabunny (MPL 2.0) and fonts under the SIL Open Font License.
 `src/fonts/` has Sofia Sans Extra Condensed with the usual Cyrillic letters as the default ones.
 
-The music of the automatic edit in `assets/music` is free to use in your videos. `phonk` and `house` were made with ACE-Step 1.5 (MIT), the rest is computed by `scripts/music.py` (CC0).
+The music of the automatic edit in `assets/music` is free to use in your videos. It was made for Splyka with ACE-Step 1.5 (MIT).
 
 The footage of the presentation is from Mixkit (Stock Video Free License), its narrators are synthetic voices.

@@ -149,8 +149,6 @@ function shots({ wish, media, looks, music, loudness }: AutoInput, manner: Manne
   // Beats of the timeline: the music starts a little before its full part.
   const pace = music && music.beats.length > 8 ? (music.beats.at(-1)! - music.beats[0]) / (music.beats.length - 1) : manner.beat
   const step = pace < manner.beat * 0.62 ? pace * 2 : pace
-  const opening = manner.pattern[0] * step
-  const lead = music ? Math.max(0, (music.beats.findLast(b => b <= music.main - opening + 0.05) ?? 0)) : 0
 
   const videos = files.filter(f => f.kind === 'video')
   const longest = videos.reduce((n, v) => n + Math.max(0, v.duration - (v.duration > 2 ? 2 * EDGE : 0)), 0) * 0.9 + kept.length * manner.photo
@@ -208,6 +206,8 @@ function shots({ wish, media, looks, music, loudness }: AutoInput, manner: Manne
     lengths[next] += lengths[short]
     lengths.splice(short, 1)
   }
+  // The first cut falls on the beginning of the full part.
+  const lead = music ? (music.beats.findLast(b => b <= music.main - lengths[0] + 0.05) ?? music.beats[0] ?? 0) : 0
   return { order, lengths, lead, files }
 }
 
@@ -280,12 +280,19 @@ function titleOf({ wish, title }: AutoInput, duration: number, style: AutoStyle)
 }
 function musicTrack(music: AutoMusic | null, lead: number, end: number, fade: number, extra: Partial<MediaClip> = {}): Track {
   const clips: Clip[] = []
-  // A short song starts again from its full part. The joint is hidden by a fade.
-  for (let t = 0, from = lead; music && t < end - 0.2 && clips.length < 20; from = music.main) {
-    const duration = Math.min(end - t, music.duration - from)
-    if (duration < 0.5) break
-    clips.push(newClip(music.mediaId, 'audio', t, duration, { offset: from, fadeIn: t ? 0.4 : 0, fadeOut: t + duration >= end - 0.01 ? Math.min(fade, duration / 3) : 0.4, fit: 'contain', ...extra }))
-    t += duration
+  if (music) {
+    // A short song starts again from its full part, after a whole number of bars: the beat goes on over the joint.
+    const pace = music.beats.length > 8 ? (music.beats.at(-1)! - music.beats[0]) / (music.beats.length - 1) : 0
+    const main = music.beats.find(b => b >= music.main - 0.1) ?? 0
+    const bars = pace ? Math.floor((music.duration + 0.05 - main) / (4 * pace)) : 0
+    const last = bars ? main + bars * 4 * pace : music.duration
+    for (let t = 0, from = lead; t < end - 0.2 && clips.length < 40; from = main) {
+      const rest = music.duration - from >= end - t
+      const duration = rest ? end - t : last - from
+      if (duration < 0.5) break
+      clips.push(newClip(music.mediaId, 'audio', t, duration, { offset: from, fadeIn: t ? 0.01 : 0, fadeOut: rest ? Math.min(fade, duration / 3) : 0.01, fit: 'contain', ...extra }))
+      t += duration
+    }
   }
   return { id: uid(), kind: 'audio', name: 'Звук', ...blank, clips }
 }
@@ -372,7 +379,7 @@ function story(input: AutoInput): Track[] {
   const tracks: Track[] = [{ id: uid(), kind: 'text', name: 'Субтитры', captions: true, ...blank, clips: sortClips(texts) }]
   if (wish.title.trim()) tracks.unshift({ id: uid(), kind: 'text', name: 'Текст', ...blank, clips: [titleOf(input, Math.min(2.6, end * 0.4), 'story')] })
   if (over.length) tracks.push({ id: uid(), kind: 'video', name: 'Видео', ...blank, clips: sortClips(over) })
-  tracks.push(main, musicTrack(music, 0, end, 2, { duck: 0.25, volume: 0.5 }))
+  tracks.push(main, musicTrack(music, music?.main ?? 0, end, 2, { duck: 0.25, volume: 0.5 }))
   return tracks
 }
 

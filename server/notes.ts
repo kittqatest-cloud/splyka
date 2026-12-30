@@ -39,7 +39,8 @@ export async function copyMotion(from: Media, to: Media, start: number) {
 /** What the picture is like. `signal` stops the work when nobody waits for it any more. */
 export async function lookOf(media: Media, people: boolean, signal: AbortSignal): Promise<Look> {
   const known = await read<Look & { withPeople: boolean }>(media, 'look')
-  if (known && (known.withPeople || !people)) return known
+  // Notes of an earlier version may lack a part: the file is looked at again.
+  if (known?.colours && known.hash && (known.withPeople || !people)) return known
   let look: Look | undefined
   await runWorker('look-worker.ts', [join(mediaDir(media.id), media.file), media.kind, String(media.width), String(media.height), String(media.duration), people ? '1' : '0'],
     m => (look = (m.look as Look) ?? look), child => signal.addEventListener('abort', () => child.kill(), { once: true }))
