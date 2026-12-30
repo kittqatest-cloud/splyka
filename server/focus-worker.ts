@@ -1,6 +1,7 @@
 // Finds where the person is, five times a second, so that a frame of another shape can keep them inside.
 import { spawn } from 'node:child_process'
 import * as ort from 'onnxruntime-node'
+import { headSpot, seen, steadyPath, type Spot } from '../shared/frame.ts'
 import { paths } from './paths.ts'
 
 const [input, widthS, heightS, fromS, toS, frameS] = process.argv.slice(2)
@@ -10,9 +11,8 @@ const [from, to, frame] = [fromS, toS, frameS].map(Number)
 const even = (v: number) => Math.max(2, Math.round(v / 2) * 2)
 const w = even(aspect >= 1 ? 384 : 384 * aspect)
 const h = even(aspect >= 1 ? 384 / aspect : 384)
-/** Part of the picture that fits into the new frame, along each side. */
-const seenX = Math.min(1, frame / aspect)
-const seenY = Math.min(1, aspect / frame)
+const part = seen(aspect, frame)
+const seenX = part.x
 const total = Math.max(1, Math.round((to - from) * RATE))
 
 const options = { graphOptimizationLevel: 'all', logSeverityLevel: 3 } as const
@@ -31,10 +31,6 @@ async function person(rgb: Buffer) {
   return out.pha.data as Float32Array
 }
 
-interface Spot {
-  x: number
-  y: number
-}
 let before = 0.5
 /** Centre of the window that holds the most of a person. With several people it stays near the one from before. */
 function spot(alpha: Float32Array): Spot | null {
@@ -67,14 +63,13 @@ function spot(alpha: Float32Array): Spot | null {
     centre += columns[x] * (x + 0.5)
   }
   const x = centre / mass / w
-  // The head matters more than the feet: the window begins a little above it.
   let top = 0
   search: for (; top < h; top++) {
     let row = 0
     for (let i = start; i < start + size; i++) if (alpha[top * w + i] > 0.5 && ++row > w * 0.015) break search
   }
   before = x
-  return { x, y: Math.min(1 - seenY / 2, Math.max(seenY / 2, top / h + seenY * 0.42)) }
+  return headSpot(x, top / h, part)
 }
 
 const decoder = spawn(paths.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-ss', String(from), '-t', String(to - from), '-i', input, '-map', '0:v:0', '-vf', `fps=${RATE}:start_time=0,scale=${w}:${h}:flags=area`, '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1'],
@@ -116,27 +111,6 @@ for await (const chunk of decoder.stdout) {
 }
 if (!spots.length) throw new Error('No frames')
 
-const middle = (list: number[]) => list.toSorted((a, b) => a - b)[list.length >> 1]
-const boxes: number[] = []
-let lost = 0
-const limits = [0, ...cuts, spots.length]
-for (let k = 0; k + 1 < limits.length; k++) {
-  const shot = spots.slice(limits[k], limits[k + 1])
-  // A person seen for a blink is more likely a mistake.
-  if (shot.filter(s => s !== null).length < shot.length * 0.25) shot.fill(null)
-  const known = shot.filter(s => s !== null)
-  lost += shot.length - known.length
-  // The frame does not follow every nod: while the person stays about in place, it stands still.
-  let at: Spot = known.length ? { x: middle(known.slice(0, 8).map(s => s.x)), y: middle(known.slice(0, 8).map(s => s.y)) } : { x: 0.5, y: 0.5 }
-  const free = { x: 0.16 * seenX, y: 0.16 * seenY }
-  shot.forEach((_, i) => {
-    const near = shot.slice(Math.max(0, i - 2), i + 3).filter(s => s !== null)
-    if (near.length) {
-      const now = { x: middle(near.map(s => s.x)), y: middle(near.map(s => s.y)) }
-      at = { x: Math.min(now.x + free.x, Math.max(now.x - free.x, at.x)), y: Math.min(now.y + free.y, Math.max(now.y - free.y, at.y)) }
-    }
-    boxes.push(...[at.x - 0.5, at.y - 0.5, seenX * 0.6, seenY * 0.8].map(v => Math.round(v * 1e4) / 1e4))
-  })
-}
+const { boxes, lost } = steadyPath(spots, cuts, part)
 process.stdout.write(JSON.stringify({ result: { from, step: 1 / RATE, boxes, aspect, lost: lost / RATE, ...(cuts.length ? { shots: cuts.map(c => from + (c - 0.5) / RATE) } : {}) } }) + '\n')
 process.exit(0)

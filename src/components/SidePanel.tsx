@@ -87,7 +87,7 @@ function MediaPanel() {
 
 function MediaItem({ media: m }: { media: Media }) {
   const ready = m.status === 'ready'
-  const picture = m.kind === 'image' ? `url(${mediaUrl(m.id)})` : m.kind === 'video' && ready ? `url(${mediaUrl(m.id, 'thumbs')})` : undefined
+  const picture = m.kind === 'image' ? `url(${mediaUrl(m.id, 'thumbs')})` : m.kind === 'video' && ready ? `url(${mediaUrl(m.id, 'thumbs')})` : undefined
   return (
     <li draggable={ready} data-error={m.status === 'error' || undefined} title={m.name} onDoubleClick={() => addMedia(m)} onDragStart={e => {
       e.dataTransfer.setData(MEDIA_DRAG, m.id)

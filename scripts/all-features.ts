@@ -3,6 +3,7 @@ export const ALL: Record<'uk' | 'en' | 'ru', { title: string; groups: [string, s
   uk: {
     title: 'Усі функції', groups: [
       ['Монтаж', [
+        'Автомонтаж: готовий ролик із вибраних відео та фото, 4 стилі',
         'Таймлайн із будь-якою кількістю доріжок',
         'Розрізання, підрізання, дублювання, видалення зі зсувом решти',
         'Скасування та повернення дій',
@@ -54,6 +55,7 @@ export const ALL: Record<'uk' | 'en' | 'ru', { title: string; groups: [string, s
         'Голос окремо від музики',
         'Музика стихає, коли говорять',
         'Мітки за ритмом музики',
+        'Власна музика для роликів, яку можна вільно публікувати',
         'Звук окремо від відео',
         'Гучність ролика як у соцмережах',
       ]],
@@ -72,6 +74,7 @@ export const ALL: Record<'uk' | 'en' | 'ru', { title: string; groups: [string, s
   en: {
     title: 'All features', groups: [
       ['Editing', [
+        'Auto edit: a finished video from chosen videos and photos, 4 styles',
         'A timeline with any number of tracks',
         'Split, trim, duplicate, delete and close the gap',
         'Undo and redo',
@@ -123,6 +126,7 @@ export const ALL: Record<'uk' | 'en' | 'ru', { title: string; groups: [string, s
         'Voice apart from music',
         'Music that gets quieter under speech',
         'Markers on the beat of the music',
+        'Music of its own for your videos, free to publish',
         'Sound apart from the video',
         'Loudness made for social media',
       ]],
@@ -141,6 +145,7 @@ export const ALL: Record<'uk' | 'en' | 'ru', { title: string; groups: [string, s
   ru: {
     title: 'Все функции', groups: [
       ['Монтаж', [
+        'Автомонтаж: готовый ролик из выбранных видео и фото, 4 стиля',
         'Таймлайн с любым числом дорожек',
         'Разрезать, подрезать, дублировать, удалить со сдвигом остального',
         'Отмена и возврат действий',
@@ -192,6 +197,7 @@ export const ALL: Record<'uk' | 'en' | 'ru', { title: string; groups: [string, s
         'Голос отдельно от музыки',
         'Музыка становится тише, когда говорят',
         'Метки по ритму музыки',
+        'Своя музыка для роликов, которую можно свободно публиковать',
         'Звук отдельно от видео',
         'Громкость ролика как в соцсетях',
       ]],

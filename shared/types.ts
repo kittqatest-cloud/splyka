@@ -1,3 +1,4 @@
+import type { AutoWish } from './auto.ts'
 // Data model shared by the server and the editor. All times are seconds.
 
 export type Aspect = '16:9' | '9:16' | '1:1' | '4:5'
@@ -326,6 +327,8 @@ export interface Project {
   backdrop?: 'blur'
   /** Moments marked by the user or found in the music. */
   markers?: number[]
+  /** Made by the automatic edit out of this wish. `done` once the user goes on by hand. */
+  auto?: AutoWish & { done?: boolean }
   /** The finished video gets the loudness that social networks expect. */
   loud?: boolean
   /** The first track is drawn on top. */
@@ -401,6 +404,28 @@ export interface RenderJob {
   result?: { file: string; size: number; width: number; height: number; folder: string }
 }
 
+/** What the picture of a file is like, one number for every look. */
+export interface Look {
+  /** Seconds between two looks. */
+  step: number
+  /** Edges against contrast, about 0.2 when blurred and above 1 when crisp. */
+  sharp: number[]
+  /** Mean lightness from 0 to 1. */
+  light: number[]
+  motion: number[]
+  /** Share of the picture taken by people, the middle of the most visible one and the top of the head, from the top left corner. */
+  people: number[]
+  x: number[]
+  y: number[]
+  /** How much of all the people fits into a tall frame around that one, from 0 to 1. */
+  held: number[]
+  /** Moments where the shot changes. */
+  shots: number[]
+  /** Shares of 64 colours over the whole file. Two files of one scene have almost the same. */
+  colours: number[]
+  /** 64 zeros and ones; close for pictures that look almost the same. */
+  hash: string
+}
 export interface Beats {
   bpm: number
   /** Seconds of the file. */

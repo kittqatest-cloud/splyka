@@ -98,7 +98,7 @@ export function Editor({ onHome }: { onHome: () => void }) {
           e.preventDefault()
           resize(e.currentTarget.parentElement!.offsetHeight + step)
         }} />
-        <Guide />
+        <Guide onExport={() => setExporting(true)} />
       </Timeline>
       {help && <Shortcuts onClose={() => setHelp(false)} />}
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}

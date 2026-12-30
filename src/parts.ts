@@ -12,5 +12,8 @@ export const isWaiting = (clip: MediaClip, media: Media | undefined) => wantedPa
 export const hasCutout = (clip: MediaClip, media: Media | undefined) => !!clip.cutout && ready(media, 'cutout')
 export const pictureUrl = (clip: MediaClip, media: Media | undefined) => mediaUrl(clip.mediaId, hasCutout(clip, media) ? 'cutout' : 'file')
 
+/** The same sound cut into pieces, see engine/sound.ts. */
+export const soundPieces = (clip: MediaClip, media: Media | undefined) => `/api/media/${clip.mediaId}/sound/${clip.voice && ready(media, clip.voice) ? clip.voice : 'file'}`
+
 /** File with the sound of the clip. */
 export const soundUrl = (clip: MediaClip, media: Media | undefined) => mediaUrl(clip.mediaId, clip.voice && ready(media, clip.voice) ? clip.voice : 'file')

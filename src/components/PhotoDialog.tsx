@@ -60,13 +60,13 @@ export function PhotoDialog({ onClose }: { onClose: () => void }) {
           const n = picked.indexOf(p.id)
           return (
             <button type="button" key={p.id} aria-pressed={n >= 0} title={p.name} onClick={() => setPicked(list => (n >= 0 ? list.filter(id => id !== p.id) : [...list, p.id]))}>
-              <img src={mediaUrl(p.id)} alt={p.name} loading="lazy" />{n >= 0 && <span>{n + 1}</span>}
+              <img src={mediaUrl(p.id, 'thumbs')} alt={p.name} loading="lazy" />{n >= 0 && <span>{n + 1}</span>}
             </button>
           )
         })}
       </div>
       <input ref={input} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={e => {
-        void importFiles([...(e.target.files ?? [])])
+        void importFiles([...(e.target.files ?? [])], false)
         e.target.value = ''
       }} />
       {photos.length > 0 && <p className="hint">{tr('Цифры показывают порядок. Он меняется, если снять фото и выбрать снова.')} <button type="button" className="quiet" onClick={() => setPicked(picked.length ? [] : photos.map(p => p.id))}>{picked.length ? tr('Снять все') : tr('Выбрать все')}</button></p>}

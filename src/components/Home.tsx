@@ -5,6 +5,7 @@ import { api } from '../api.ts'
 import { onPhone } from '../device.ts'
 import { createProject, notify, openStorage, report } from '../store.ts'
 import { clock } from './fields.tsx'
+import { AutoCard } from './AutoDialog.tsx'
 import { Icon, IconButton } from './Icon.tsx'
 import { PhoneDialog } from './PhoneDialog.tsx'
 import { lang, locale, setLang, tr } from '../lang.ts'
@@ -52,6 +53,7 @@ export function Home() {
       <header><Logo /><span><button type="button" className="quiet" lang={lang === 'ru' ? 'en' : 'ru'} onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>{lang === 'ru' ? 'English' : 'Русский'}</button>{!onPhone && <>{(shortcut === 'none' || shortcut === 'making') && <button type="button" className="quiet" disabled={shortcut === 'making'} title={tr('На рабочем столе, для быстрого запуска')} onClick={makeShortcut}>{tr('Создать ярлык')}</button>}<button type="button" className="quiet" onClick={openStorage}>{tr('Место на диске')}</button><button type="button" onClick={() => setPairing(true)}><Icon name="phone" size={16} />{tr('С телефона')}</button></>}</span></header>
       {pairing && <PhoneDialog onClose={() => setPairing(false)} />}
       <h1>{tr('Новый ролик')}</h1>
+      <AutoCard />
       <div className="formats">
         {FORMATS.map(([aspect, name, hint]) => (
           <button type="button" key={aspect} onClick={() => createProject(aspect).catch(report)}>

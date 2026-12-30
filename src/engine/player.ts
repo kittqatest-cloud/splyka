@@ -1,10 +1,12 @@
 // Plays the project on a canvas. Every clip near the playhead gets its own media element.
-import { clamp, handles, isShown, projectDuration, soundLevel, sourceTime, speedAt } from '../../shared/timeline.ts'
+import { clamp, clipEnd, handles, isShown, projectDuration, soundLevel, sourceTime, speedAt } from '../../shared/timeline.ts'
 import type { Clip, Media, MediaClip, Project } from '../../shared/types.ts'
+import { mediaUrl } from '../api.ts'
 import { loadLuts } from '../luts.ts'
-import { pictureUrl, soundUrl } from '../parts.ts'
+import { pictureUrl, soundPieces, soundUrl } from '../parts.ts'
 import { duckAt, prepareDuck } from '../sound.ts'
 import { drawFrame, type Source } from './compositor.ts'
+import { playsInPieces, Sound, type Heard } from './sound.ts'
 import { loadMotion } from './steady.ts'
 
 const AHEAD = 2.5
@@ -14,10 +16,15 @@ const NUDGE = 0.002
 /** Phones let a page play sound only in elements that were touched during a tap, so these are made in advance and used again. */
 const touch = matchMedia('(pointer: coarse)').matches
 const POOL = { video: 6, audio: 4 }
+/** After this many seconds the project goes on even if a file has not loaded yet. */
+const PATIENCE = 2.5
+/** A phone runs out of memory on a pile of large photos, so the preview there takes smaller ones. */
+const SCREEN = 1600
 
 interface Slot {
   el: HTMLVideoElement | HTMLAudioElement
-  gain: GainNode
+  /** Only for sound that does not play in pieces. */
+  gain: GainNode | null
   url: string
   /** Seek requested while the previous one is still running. */
   wanted: number | null
@@ -41,7 +48,11 @@ export class Player {
   private outlets = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>()
   private unlocked = !touch
   private anchor = 0
-  private stalledSince = 0
+  private startedAt = 0
+  /** The files for the first moment have arrived and the clock runs. */
+  private begun = false
+  private sound = new Sound()
+  private heard: Heard[] = []
   private frame = 0
 
   subscribe = (fn: () => void) => {
@@ -87,7 +98,9 @@ export class Player {
   seek(t: number) {
     if (!this.project) return
     this.time = clamp(t, 0, projectDuration(this.project))
-    this.anchor = performance.now() - this.time * 1000
+    this.startedAt = performance.now()
+    this.begun = false
+    this.anchor = this.startedAt - this.time * 1000
     this.sync(true)
     this.draw()
     this.emit()
@@ -103,8 +116,9 @@ export class Player {
     void this.context().resume()
     this.unlock()
     this.playing = true
-    this.stalledSince = 0
-    this.anchor = performance.now() - this.time * 1000
+    this.startedAt = performance.now()
+    this.begun = false
+    this.anchor = this.startedAt - this.time * 1000
     this.sync(true)
     this.frame = requestAnimationFrame(this.tick)
     this.emit()
@@ -115,26 +129,28 @@ export class Player {
     this.playing = false
     cancelAnimationFrame(this.frame)
     for (const slot of this.slots.values()) slot.el.pause()
+    this.sound.stop(this.context())
     this.sync(true)
     this.emit()
   }
 
   private context() {
-    return (this.audio ??= new AudioContext())
+    if (!this.audio) {
+      // Otherwise the silent switch of an iPhone turns the preview off.
+      const session = (navigator as { audioSession?: { type: string } }).audioSession
+      if (touch && session) session.type = 'playback'
+      this.audio = new AudioContext()
+    }
+    return this.audio
   }
 
   private tick = () => {
     if (!this.playing || !this.project) return
     const now = performance.now()
-    const waiting = this.activeMedia().some(c => c.kind === 'video' && (this.slots.get(c.id)?.el.readyState ?? 4) < 2)
-    if (waiting && (!this.stalledSince || now - this.stalledSince < 2000)) {
-      // Holds the clock while a video is still loading, but not for ever.
-      this.stalledSince ||= now
-      this.anchor = now - this.time * 1000
-    } else {
-      if (!waiting) this.stalledSince = 0
-      this.time = (now - this.anchor) / 1000
-    }
+    // The clock waits for the files only at the beginning. Later a late picture must not stop the music.
+    this.begun ||= now - this.startedAt > PATIENCE * 1000 || (!this.late() && (!this.heard.length || (this.audio?.state === 'running' && this.sound.ready(this.heard, this.time))))
+    if (this.begun) this.time = (now - this.anchor) / 1000
+    else this.anchor = now - this.time * 1000
     const end = projectDuration(this.project)
     if (this.time >= end) {
       this.time = end
@@ -147,18 +163,25 @@ export class Player {
     this.frame = requestAnimationFrame(this.tick)
   }
 
+  /** A video that should be on screen has no picture yet. */
+  private late = () => this.activeMedia().some(c => {
+    const el = c.kind === 'video' && this.slots.get(c.id)?.el
+    return el && !el.error && el.readyState < 2
+  })
+
   private activeMedia() {
     return this.project!.tracks.flatMap(t => (t.hidden ? [] : t.clips.filter((c): c is MediaClip => c.type === 'media' && isShown(t, c, this.time))))
   }
 
-  private slot(key: string, tag: 'video' | 'audio', url: string): Slot {
+  private slot(key: string, tag: 'video' | 'audio', url: string, loud: boolean): Slot {
     const old = this.slots.get(key)
-    if (old?.url === url) return old
+    if (old?.url === url && !!old.gain === loud) return old
     this.release(key)
     const el = this.pool[tag].pop() ?? this.make(tag)
     el.src = url
-    const gain = this.context().createGain()
-    this.outlets.get(el)!.connect(gain).connect(this.context().destination)
+    const gain = loud ? this.context().createGain() : null
+    el.muted = !loud
+    if (gain) this.outlet(el).connect(gain).connect(this.context().destination)
     const slot: Slot = { el, gain, url, wanted: null }
     el.onseeked = () => {
       if (slot.wanted !== null) {
@@ -176,8 +199,13 @@ export class Player {
     const el = document.createElement(tag)
     el.preload = 'auto'
     if (el instanceof HTMLVideoElement) el.playsInline = true
-    this.outlets.set(el, this.context().createMediaElementSource(el))
     return el
+  }
+
+  private outlet(el: HTMLVideoElement | HTMLAudioElement) {
+    let outlet = this.outlets.get(el)
+    if (!outlet) this.outlets.set(el, (outlet = this.context().createMediaElementSource(el)))
+    return outlet
   }
 
   /** Called from a tap. The elements in use are unlocked together with the spare ones. */
@@ -198,8 +226,8 @@ export class Player {
     slot.el.pause()
     slot.el.removeAttribute('src')
     slot.el.load()
-    slot.gain.disconnect()
-    this.outlets.get(slot.el)!.disconnect()
+    slot.gain?.disconnect()
+    this.outlets.get(slot.el)?.disconnect()
     slot.el.onseeked = slot.el.onloadeddata = null
     if (touch) this.pool[slot.el instanceof HTMLVideoElement ? 'video' : 'audio'].push(slot.el)
     this.slots.delete(id)
@@ -215,6 +243,7 @@ export class Player {
   private sync(exact = false) {
     const t = this.time
     const keep = new Set<string>()
+    this.heard = []
     for (const track of this.project?.tracks ?? []) {
       for (const clip of track.clips) {
         if (clip.type !== 'media') continue
@@ -222,9 +251,15 @@ export class Player {
           this.image(clip)
           continue
         }
+        const media = this.media.find(m => m.id === clip.mediaId)
+        const pieces = playsInPieces(clip)
+        if (pieces && media?.hasAudio && media.status === 'ready') {
+          const { before, after } = handles(track, clip)
+          const level = track.muted || this.silent ? 0 : soundLevel(track, clip, clamp(t, clip.start - before, clipEnd(clip) + after)) * duckAt(this.project!, clip, t)
+          this.heard.push({ clip, url: soundPieces(clip, media), from: Math.max(clip.start - before, clip.start - clip.offset), to: clipEnd(clip) + after, level })
+        }
         const near = clip.start < t + AHEAD && clip.start + clip.duration > t - 0.5
         if (!near) continue
-        const media = this.media.find(m => m.id === clip.mediaId)
         const active = isShown(track, clip, t)
         // A transition may need frames before the file begins or after it ends. Then the edge frame stays.
         const last = Math.max(0, (media?.duration ?? Infinity) - 0.04)
@@ -235,12 +270,12 @@ export class Player {
         // A processed picture has no sound and processed sound has no picture, so such a clip gets two elements.
         const picture = clip.kind === 'video' ? pictureUrl(clip, media) : null
         const parts = [
-          ...(picture ? [{ key: clip.id, slot: this.slot(clip.id, 'video', picture), loud: picture === sound }] : []),
-          ...(picture !== sound && (!media || media.hasAudio) ? [{ key: `${clip.id}:sound`, slot: this.slot(`${clip.id}:sound`, 'audio', sound), loud: true }] : []),
+          ...(picture ? [{ key: clip.id, slot: this.slot(clip.id, 'video', picture, picture === sound && !pieces) }] : []),
+          ...(!pieces && picture !== sound && (!media || media.hasAudio) ? [{ key: `${clip.id}:sound`, slot: this.slot(`${clip.id}:sound`, 'audio', sound, true) }] : []),
         ]
-        for (const { key, slot, loud } of parts) {
+        for (const { key, slot } of parts) {
           keep.add(key)
-          slot.gain.gain.value = active && loud && !track.muted && !frozen && !this.silent ? soundLevel(track, clip, t) * duckAt(this.project!, clip, t) : 0
+          if (slot.gain) slot.gain.gain.value = active && !track.muted && !frozen && !this.silent ? soundLevel(track, clip, t) * duckAt(this.project!, clip, t) : 0
           const rate = clamp(speedAt(clip, source), 0.0625, 16)
           // On a curve the rate changes all the time. Small steps are skipped, each change costs the browser some work.
           if (Math.abs(slot.el.playbackRate / rate - 1) > (clip.curve ? 0.02 : 1e-6)) slot.el.playbackRate = rate
@@ -256,10 +291,15 @@ export class Player {
       }
     }
     for (const id of [...this.slots.keys()]) if (!keep.has(id)) this.release(id)
+    // The clock of the picture gently follows the clock of the sound card.
+    if (this.heard.length) this.anchor += this.sound.sync(this.context(), this.heard, t, this.playing && this.begun) * 20
+    else if (this.audio) this.sound.stop(this.audio)
   }
 
   private image(clip: MediaClip) {
-    const url = pictureUrl(clip, this.media.find(m => m.id === clip.mediaId))
+    const media = this.media.find(m => m.id === clip.mediaId)
+    let url = pictureUrl(clip, media)
+    if (touch && media && !media.alpha && Math.max(media.width, media.height) > SCREEN && url === mediaUrl(media.id)) url = mediaUrl(media.id, 'screen')
     let img = this.images.get(url)
     if (!img) {
       img = new Image()
@@ -297,7 +337,8 @@ export class Player {
 
   draw = () => {
     if (!this.canvas || !this.project) return
-    // While a seek is running the old picture stays, otherwise scrubbing would flicker.
+    // While a seek is running the old picture stays, otherwise scrubbing would flicker. The same goes for a video that is late.
+    if (this.playing && this.late()) return
     if (!this.playing) {
       const busy = (c: Clip) => {
         const el = this.slots.get(c.id)?.el

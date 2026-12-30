@@ -3,6 +3,7 @@
 **Page and one-minute video:** [Українська](https://kittqatest-cloud.github.io/splyka/), [English](https://kittqatest-cloud.github.io/splyka/en.html), [Русский](https://kittqatest-cloud.github.io/splyka/ru.html)
 
 A local video editor: timeline, titles, automatic captions, export up to 4K with no watermark.
+Auto edit: choose videos and photos, a style and a length, and get a finished video on the beat of the music.
 Editing by text: delete a word in the transcript and it is cut out of the video, one button removes pauses and filler words.
 A video fitted into 15, 30, 60 or 90 seconds by one press.
 A copy for another frame shape that keeps the person inside, a video from a pile of photos on the beat of the music.
@@ -49,6 +50,9 @@ The connection is plain http inside the home network, so do not turn it on in a 
 - `server/launch.ts` start of the packaged program, `installer/` builds the zip and an unpublished MSI installer (WiX 5)
 - `server/*-worker.ts` one process per model: matting, denoise, speech, transcribe
 - `src/lang.ts` picks the language and `src/english.ts` has the English texts; the Russian ones are the keys, and a test finds missing ones
+- `shared/auto.ts` the automatic edit: which moments, how long and in what order; `server/look-worker.ts` watches the files for it, `src/auto.ts` puts it together, `shared/music.ts` and `assets/music` its music
+- `shared/lively.ts` the lively style: rhythm, turns and the share of videos; `shared/moves.ts` its ways to show a photo and its set pieces
+- `src/engine/sound.ts` the sound of the preview: five second pieces placed on the clock of the sound card, so that it stays even on a phone
 - `shared/fit.ts` shortens a video to a length: what stays of every clip
 - `shared/guide.ts` works out the next step of a new video, `src/components/Guide.tsx` shows it
 - `src/engine/compositor.ts` draws a frame; the preview and the export share it
@@ -105,5 +109,7 @@ Supertonic 3 voices (OpenRAIL-M: say in a published video that the voice is synt
 The zip has Node.js (MIT) and the Visual C++ runtime of Microsoft.
 npm packages include sherpa-onnx (Apache 2.0), ONNX Runtime (MIT), Mediabunny (MPL 2.0) and fonts under the SIL Open Font License.
 `src/fonts/` has Sofia Sans Extra Condensed with the usual Cyrillic letters as the default ones.
+
+The music of the automatic edit in `assets/music` is free to use in your videos. `phonk` and `house` were made with ACE-Step 1.5 (MIT), the rest is computed by `scripts/music.py` (CC0).
 
 The footage of the presentation is from Mixkit (Stock Video Free License), its narrators are synthetic voices.

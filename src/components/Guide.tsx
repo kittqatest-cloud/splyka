@@ -2,7 +2,8 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { canFit } from '../../shared/fit.ts'
 import { nextStep, STEPS, type Step } from '../../shared/guide.ts'
 import { onPhone } from '../device.ts'
-import { useStore, type Panel } from '../store.ts'
+import { autoMake } from '../auto.ts'
+import { edit, report, useStore, type Panel } from '../store.ts'
 import { IconButton } from './Icon.tsx'
 import { tr } from '../lang.ts'
 
@@ -33,7 +34,7 @@ export function videoMade(project: string) {
 
 const TEXTS: Record<Step, string> = {
   add: tr('Добавьте видео или фото'),
-  trim: tr('Отрежьте лишнее: потяните край клипа или разрежьте его'),
+  trim: onPhone ? tr('Отрежьте лишнее') : tr('Отрежьте лишнее: потяните край клипа или разрежьте его'),
   text: tr('Добавьте титр или субтитры'),
   music: tr('Добавьте музыку'),
   export: tr('Если всё готово, сохраните ролик'),
@@ -42,16 +43,25 @@ const TEXTS: Record<Step, string> = {
 const OPENS: Partial<Record<Step, [Panel, string]>> = { text: ['text', tr('Титр')], music: ['media', tr('Музыка')] }
 
 /** One line above the timeline that says what to do next. The button it means is lit up through data-guide, see the styles. */
-export function Guide() {
+export function Guide({ onExport }: { onExport: () => void }) {
   const project = useStore(s => s.project)!
   const media = useStore(s => s.media)
   const uploading = useStore(s => s.uploads.length > 0)
   const { off, skipped } = useKept()
-  const step = off || uploading ? null : nextStep(project, media, skipped[project.id])
+  const made = project.auto && !project.auto.done && project.tracks.some(t => t.clips.length) ? project.auto : null
+  const step = off || uploading || made ? null : nextStep(project, media, skipped[project.id])
   useEffect(() => {
     if (step) document.documentElement.dataset.next = step
     return () => void delete document.documentElement.dataset.next
   }, [step])
+  if (made) return (
+    <div className="guide-bar made" role="status">
+      <span>{tr('Ролик готов. Посмотрите, что получилось')}</span>
+      <button type="button" className="go" onClick={onExport}>{tr('Сохранить')}</button>
+      <button type="button" onClick={() => autoMake({ ...made, seed: made.seed + 1 }, true).catch(report)}>{tr('Другой вариант')}</button>
+      <button type="button" className="quiet" onClick={() => edit(p => ({ ...p, auto: { ...made, done: true } }))}>{tr('Поправить')}</button>
+    </div>
+  )
   if (!step) return null
   const opens = OPENS[step]
   return (

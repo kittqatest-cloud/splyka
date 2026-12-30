@@ -22,7 +22,7 @@ let queue = Promise.resolve()
 const running = new Map<string, { child?: ChildProcess; cancelled: boolean }>()
 
 /** Runs a worker script that reports progress as JSON lines. */
-export function runWorker(script: string, args: string[], onMessage: (m: { progress?: number; result?: object }) => void, onStart?: (c: ChildProcess) => void) {
+export function runWorker(script: string, args: string[], onMessage: (m: { progress?: number; result?: object; look?: object }) => void, onStart?: (c: ChildProcess) => void) {
   return new Promise<void>((resolve, reject) => {
     const child = spawn(process.execPath, [join(import.meta.dirname, script), ...args], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     onStart?.(child)

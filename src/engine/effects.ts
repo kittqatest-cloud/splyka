@@ -249,7 +249,9 @@ function send({ gl, moving, still }: Engine, image: CanvasImageSource, shrink: b
   let texture = fixed ? still.get(image) : moving
   const known = fixed && !!texture
   if (!texture) {
-    if (still.size >= 4) {
+    // Quick shots come one after another, but four photos of 24 megapixels are as much as a graphics card should hold.
+    const area = (i: CanvasImageSource) => (i as HTMLImageElement).naturalWidth * (i as HTMLImageElement).naturalHeight
+    while (still.size >= 4 && (still.size >= 10 || [...still.keys()].reduce((n, i) => n + area(i as HTMLImageElement), 0) > 4e7)) {
       const [oldest, old] = still.entries().next().value!
       gl.deleteTexture(old)
       still.delete(oldest)

@@ -8,47 +8,12 @@ import { textBox, visibleClips, type Ctx } from '../engine/compositor.ts'
 import { player } from '../engine/player.ts'
 import { fixFor } from '../engine/steady.ts'
 import { loadFonts } from '../fonts.ts'
-import { cutObject, importFiles, pickFiles, report, setClicks, setTransform, trackObject, useStore } from '../store.ts'
-import { GALLERY, onPhone } from '../device.ts'
+import { cutObject, setClicks, setTransform, trackObject, useStore } from '../store.ts'
+import { EmptyFrame } from './AddFiles.tsx'
 import { Icon, IconButton } from './Icon.tsx'
 import { lang, tr } from '../lang.ts'
 
 const measure = document.createElement('canvas').getContext('2d') as Ctx
-
-/** The first step of a new video: one press adds files right to the timeline. */
-function EmptyFrame() {
-  const uploads = useStore(s => s.uploads)
-  const preparing = useStore(s => s.media.some(m => m.status === 'processing'))
-  const input = useRef<HTMLInputElement>(null)
-  const [picking, setPicking] = useState(false)
-  const pick = async () => {
-    if (onPhone) return input.current!.click()
-    setPicking(true)
-    await pickFiles(true).catch(error => (/Windows/.test(String(error)) ? input.current!.click() : report(error)))
-    setPicking(false)
-  }
-  const sent = uploads.reduce((n, u) => n + u.progress, 0) / (uploads.length || 1)
-  if (uploads.length || preparing) return (
-    <div className="empty-frame" role="status">
-      <b>{uploads.length && sent < 1 ? tr('Копирую… {0}%', Math.floor(sent * 100)) : tr('Готовлю файл…')}</b>
-      <progress value={uploads.length && sent < 1 ? sent : undefined} />
-      {onPhone && <span>{tr('Не закрывайте страницу')}</span>}
-    </div>
-  )
-  return (
-    <>
-      <button type="button" className="empty-frame" data-guide="add" disabled={picking} onPointerDown={e => e.stopPropagation()} onClick={pick}>
-        <Icon name="plus" size={34} />
-        <b>{tr('Добавить видео')}</b>
-        <span>{onPhone ? tr('Нажмите и выберите в галерее видео или фото') : tr('Нажмите или перетащите файлы в окно')}</span>
-      </button>
-      <input ref={input} type="file" hidden multiple accept={onPhone ? GALLERY : 'video/*,audio/*,image/*'} onChange={e => {
-        void importFiles([...(e.target.files ?? [])], true)
-        e.target.value = ''
-      }} />
-    </>
-  )
-}
 
 const tools = { fix: fixFor }
 const moment = (clip: Clip) => clamp(player.time, clip.start, clip.start + clip.duration)

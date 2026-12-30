@@ -3,7 +3,8 @@ import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { findBeats } from '../shared/beats.ts'
-import type { Beats, Media, Motion, Transcript, Word } from '../shared/types.ts'
+import type { Beats, Look, Media, Motion, Transcript, Word } from '../shared/types.ts'
+import { runWorker } from './derive.ts'
 import { ffmpeg } from './ffmpeg.ts'
 import { mediaDir, saveMedia } from './media.ts'
 
@@ -33,6 +34,18 @@ export async function copyMotion(from: Media, to: Media, start: number) {
   const first = Math.round(start * motion.fps)
   await writeFile(note(to, 'motion'), JSON.stringify({ ...motion, path: motion.path.slice(first * 4, (first + Math.ceil(to.duration * motion.fps) + 1) * 4) }))
   to.derived = { ...to.derived, motion: { status: 'ready', progress: 1 } }
+}
+
+/** What the picture is like. `signal` stops the work when nobody waits for it any more. */
+export async function lookOf(media: Media, people: boolean, signal: AbortSignal): Promise<Look> {
+  const known = await read<Look & { withPeople: boolean }>(media, 'look')
+  if (known && (known.withPeople || !people)) return known
+  let look: Look | undefined
+  await runWorker('look-worker.ts', [join(mediaDir(media.id), media.file), media.kind, String(media.width), String(media.height), String(media.duration), people ? '1' : '0'],
+    m => (look = (m.look as Look) ?? look), child => signal.addEventListener('abort', () => child.kill(), { once: true }))
+  if (!look) throw new Error('No look')
+  await writeFile(note(media, 'look'), JSON.stringify({ ...look, withPeople: people }))
+  return look
 }
 
 const RATE = 11025

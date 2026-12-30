@@ -10,6 +10,7 @@ import {
 } from '../store.ts'
 import { ClipMenu } from './ClipMenu.tsx'
 import { clock } from './fields.tsx'
+import { AddMore } from './AddFiles.tsx'
 import { Icon, IconButton } from './Icon.tsx'
 import { onPhone } from '../device.ts'
 import { tr } from '../lang.ts'
@@ -74,6 +75,8 @@ export function Timeline({ children }: { children?: ReactNode }) {
     addEventListener('pointercancel', stop)
   }
   const total = projectDuration(project)
+  /** New files go to the end of the lowest video track. */
+  const main = project.tracks.findLast(t => t.kind === 'video' && !t.locked)
   const width = Math.max(view.width, (total + 12) * zoom)
 
   useEffect(() => {
@@ -91,11 +94,14 @@ export function Timeline({ children }: { children?: ReactNode }) {
 
   // The playhead moves outside React, at the frame rate of the player.
   useEffect(() => {
+    let shown = player.time
     const place = () => {
       const x = player.time * zoom
       if (playhead.current) playhead.current.style.transform = `translateX(${x}px)`
       const el = scroller.current!
-      if (player.playing && (x > el.scrollLeft + el.clientWidth - 40 || x < el.scrollLeft)) el.scrollLeft = x - 80
+      // Only when the time changes: a timeline the user has scrolled away stays where it is.
+      if (player.time !== shown && (x > el.scrollLeft + el.clientWidth - (player.playing ? 40 : 0) || x < el.scrollLeft)) el.scrollLeft = x - 80
+      shown = player.time
     }
     place()
     return player.subscribe(place)
@@ -367,6 +373,7 @@ export function Timeline({ children }: { children?: ReactNode }) {
                     </div>
                   )
                 })}
+                {!drag && !track.locked && track.clips.length > 0 && track.id === main?.id && <AddMore left={Math.max(...track.clips.map(clipEnd)) * zoom + 8} />}
                 {drag && moving && drag.ids.length === 1 && drag.trackId === track.id && <div className="landing" style={{ left: drag.start * zoom, width: drag.duration * zoom }} />}
                 {drag && drag.ids.length > 1 && track.clips.filter(c => drag.ids.includes(c.id)).map(c => <div key={c.id} className="landing" style={{ left: (c.start + drag.delta) * zoom, width: c.duration * zoom }} />)}
               </div>

@@ -40,6 +40,7 @@ const pages: Record<'uk' | 'en' | 'ru', Page> = {
     lead: 'Splyka це відеоредактор, який працює прямо на вашому комп’ютері: без підписки, без водяних знаків і без надсилання відео в інтернет.',
     can: 'Що вміє',
     features: [
+      ['Автомонтаж', 'Виберіть відео й фото, стиль і довжину. Готовий ролик збереться сам.'],
       ['Субтитри самі', 'Розпізнає мовлення 25 європейськими мовами й підсвічує кожне слово.'],
       ['Монтаж за текстом', 'Видаліть слово в розшифровці, і воно зникне з відео. Паузи прибирає одна кнопка.'],
       ['Вертикальна версія', 'Робить копію 9:16, у якій людина сама лишається в кадрі.'],
@@ -74,6 +75,7 @@ const pages: Record<'uk' | 'en' | 'ru', Page> = {
     lead: 'Splyka is a video editor that runs on your own computer: no subscription, no watermarks, and your videos are never uploaded.',
     can: 'What it does',
     features: [
+      ['Auto edit', 'Choose videos and photos, a style and a length. The finished video makes itself.'],
       ['Captions by themselves', 'Recognises speech in 25 European languages and lights up every word.'],
       ['Editing by text', 'Delete a word in the transcript and it is gone from the video. One button removes the pauses.'],
       ['Vertical version', 'Makes a 9:16 copy in which the person always stays in the frame.'],
@@ -108,6 +110,7 @@ const pages: Record<'uk' | 'en' | 'ru', Page> = {
     lead: 'Splyka это видеоредактор, который работает прямо на вашем компьютере: без подписки, без водяных знаков и без отправки видео в интернет.',
     can: 'Что умеет',
     features: [
+      ['Автомонтаж', 'Выберите видео и фото, стиль и длину. Готовый ролик соберётся сам.'],
       ['Субтитры сами', 'Распознаёт речь на 25 европейских языках и подсвечивает каждое слово.'],
       ['Монтаж по тексту', 'Удалите слово в расшифровке, и оно исчезнет из видео. Паузы убирает одна кнопка.'],
       ['Вертикальная версия', 'Делает копию 9:16, в которой человек сам остаётся в кадре.'],

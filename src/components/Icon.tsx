@@ -15,6 +15,7 @@ const PATHS = {
   look: 'M14 4l6 6-3 1-7 7H6v-4l7-7zM4 21h9', detach: 'M4 5h16v6H4zM8 5v6M16 5v6M6 17v2M9 15.5v5M12 16.5v3M15 15v6M18 17v2',
   full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', chevron: 'M9 6l6 6-6 6', keys: 'M3 6.5h18v11H3zM6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8', upload: 'M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 15v4.5h15V15',
   phone: 'M7 3h10v18H7zM10.5 18h3', settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
+  magic: 'M5 19 15 9M13 7l4 4M18.5 3v4M16.5 5h4M6 5v3M4.5 6.5h3M19 14v3M17.5 15.5h3',
   start: 'M6 5v14M18 5.5v13L9 12z', flip: 'M12 3v18M9 7v10H3zM15 7v10h6z',
 }
 export type IconName = keyof typeof PATHS

@@ -18,6 +18,20 @@ const EDGE = 0.008
 const LOUD = -14
 const num = (v: number) => String(Number(v.toFixed(6)))
 
+/** The preview plays sound in pieces of this many seconds, see src/engine/sound.ts. */
+const PIECE = 5
+const PREVIEW_RATE = 44100
+/** One piece as plain samples, two channels of 16 bits. The last one is as long as the sound is. */
+export async function soundPiece(file: string, n: number) {
+  // Decoding begins a second earlier: the first moments after a jump into a packed file are not exact.
+  const lead = n ? 1 : 0
+  const chunks: Buffer[] = []
+  await ffmpeg(['-ss', num(n * PIECE - lead), '-i', file, '-vn', '-t', num(PIECE + lead + 0.2), '-af',
+    `aresample=${PREVIEW_RATE}:async=1:first_pts=0,atrim=start_sample=${lead * PREVIEW_RATE}:end_sample=${(lead + PIECE) * PREVIEW_RATE}`,
+    '-ac', '2', '-f', 's16le', 'pipe:1'], { onData: b => chunks.push(b) })
+  return Buffer.concat(chunks)
+}
+
 /** atempo takes 0.5..100, so slower speeds need several filters in a row. */
 export function tempo(speed: number): string[] {
   const parts: string[] = []

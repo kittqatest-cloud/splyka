@@ -102,7 +102,7 @@ function travel(from: 'past' | 'future') {
 export const undo = () => travel('past')
 export const redo = () => travel('future')
 
-const prune = () => set(s => ({ selection: s.selection.filter(id => s.project && findClip(s.project, id)) }))
+export const prune = () => set(s => ({ selection: s.selection.filter(id => s.project && findClip(s.project, id)) }))
 
 // Autosave
 let saveTimer = 0
@@ -255,22 +255,32 @@ export async function pickFiles(place = false) {
   const results = await api.pick()
   accept(results, place)
   if (place) await placeFiles(results)
+  return results
 }
-/** One after another, in the order in which they were chosen. */
+/** One after another, in the order in which they were chosen: pictures at the end, the first music from the start. */
 async function placeFiles(results: ImportResult[]) {
   const id = get().project?.id
+  let first = ''
   for (const { media } of results) {
     try {
       const ready = await whenReady(media)
       if (!id || get().project?.id !== id) return
-      addMedia(ready)
+      const quiet = ready.kind === 'audio' && get().project!.tracks.every(t => t.kind !== 'audio' || !t.clips.length)
+      addMedia(ready, quiet ? { trackId: get().project!.tracks.find(t => t.kind === 'audio' && !t.locked)?.id ?? null, start: 0 } : undefined)
+      first ||= get().selection[0]
+      // Music longer than the picture would go on over a black screen.
+      const end = Math.max(0, ...get().project!.tracks.filter(t => t.kind !== 'audio').flatMap(t => t.clips.map(clipEnd)))
+      if (quiet && end && ready.duration > end) edit(p => updateClip(p, get().selection[0], c => ({ ...c, duration: end, fadeOut: Math.min(1, end / 4) })))
     } catch (error) {
       report(error)
     }
   }
+  // Shows where they are, unless the user is watching meanwhile.
+  const clip = first && get().project && findClip(get().project!, first)?.clip
+  if (clip && !player.playing) player.seek(clip.start)
 }
 
-export async function importFiles(files: File[], place = onPhone && !duration()) {
+export async function importFiles(files: File[], place = onPhone) {
   const results: (ImportResult | undefined)[] = []
   const list = files.map(file => ({ id: uid(), file }))
   set(s => ({ uploads: [...s.uploads, ...list.map(({ id, file }) => ({ id, name: file.name, progress: 0 }))] }))
@@ -289,6 +299,7 @@ export async function importFiles(files: File[], place = onPhone && !duration())
   const done = results.filter(r => r !== undefined)
   accept(done, place)
   if (place) await placeFiles(done)
+  return done
 }
 
 /** Starts making a processed version unless it is already there. */
@@ -847,14 +858,9 @@ export async function buildShow(photos: Photo[], song: Media | null, options: Om
 
 const plainPlace = (c: MediaClip) => !c.follow && !c.keys?.x && !c.keys?.y && !c.keys?.scale && !c.transform.x && !c.transform.y && !c.transform.rotation && c.transform.scale <= 1.3
 /** Copies the project into a frame of another shape and keeps people inside the frame. */
-export async function reframe(aspect: Project['aspect'], label: string) {
-  await saveNow()
-  const { project, media } = get()
-  if (!project) return
-  const size = frameSize(aspect, 1080)
-  const frame = size.width / size.height
-  const clips = project.tracks.filter(t => t.kind === 'video' && !t.hidden).flatMap(t => t.clips.filter((c): c is MediaClip => c.type === 'media' && plainPlace(c)))
-  const videos = clips.filter(c => c.kind === 'video' && !c.tracking)
+/** Looks for the people in videos and gives the path of the frame for every clip. Null when the user stopped it. */
+export async function followPeople(videos: MediaClip[], frame: number): Promise<((c: MediaClip) => MediaClip['tracking']) | null> {
+  const { media } = get()
   // A copy with a cut-out object lies over the original: both have to move the same way, so the person is looked for once.
   const rootOf = (id: string): { id: string; shift: number } => {
     const from = media.find(m => m.id === id)?.origin
@@ -871,22 +877,40 @@ export async function reframe(aspect: Project['aspect'], label: string) {
     if (jobId) api.cancelTrack(jobId).catch(() => {})
   } } })
   const found = new Map<string, NonNullable<MediaClip['tracking']>>()
-  try {
-    show(0)
-    for (const [i, id] of files.entries()) {
-      const used = videos.filter(c => roots.get(c.mediaId)!.id === id)
-      const shift = (c: MediaClip) => roots.get(c.mediaId)!.shift
-      let job = await api.focus(id, Math.max(0, Math.min(...used.map(c => c.offset + shift(c))) - 0.5), Math.max(...used.map(c => sourceEnd(c) + shift(c))) + 0.5, frame)
-      jobId = job.id
-      while (job.status === 'running' && !stopped) {
-        await new Promise(r => setTimeout(r, 300))
-        job = await api.trackJob(job.id)
-        show((i + job.progress) / files.length)
-      }
-      if (stopped) return
-      if (job.status === 'error') throw new Error(job.error)
-      found.set(id, job.result!)
+  show(0)
+  for (const [i, id] of files.entries()) {
+    const used = videos.filter(c => roots.get(c.mediaId)!.id === id)
+    const shift = (c: MediaClip) => roots.get(c.mediaId)!.shift
+    let job = await api.focus(id, Math.max(0, Math.min(...used.map(c => c.offset + shift(c))) - 0.5), Math.max(...used.map(c => sourceEnd(c) + shift(c))) + 0.5, frame)
+    jobId = job.id
+    while (job.status === 'running' && !stopped) {
+      await new Promise(r => setTimeout(r, 300))
+      job = await api.trackJob(job.id)
+      show((i + job.progress) / files.length)
     }
+    if (stopped) return null
+    if (job.status === 'error') throw new Error(job.error)
+    found.set(id, job.result!)
+  }
+  return c => {
+    const root = roots.get(c.mediaId)
+    const whole = root && found.get(root.id)
+    return whole && root.shift ? { ...whole, from: whole.from - root.shift, shots: whole.shots?.map(s => s - root.shift) } : whole
+  }
+}
+/** True when nobody is in the picture for most of the time. */
+export const isEmptyPath = (path: NonNullable<MediaClip['tracking']>) => path.lost > (path.boxes.length / 4) * path.step * 0.6
+
+export async function reframe(aspect: Project['aspect'], label: string) {
+  await saveNow()
+  const { project, media } = get()
+  if (!project) return
+  const size = frameSize(aspect, 1080)
+  const frame = size.width / size.height
+  const clips = project.tracks.filter(t => t.kind === 'video' && !t.hidden).flatMap(t => t.clips.filter((c): c is MediaClip => c.type === 'media' && plainPlace(c)))
+  try {
+    const pathOf = await followPeople(clips.filter(c => c.kind === 'video' && !c.tracking), frame)
+    if (!pathOf) return
     const now = Date.now()
     const shape = (c: Clip): Clip => {
       if (c.type !== 'media' || !clips.some(x => x.id === c.id)) return c
@@ -894,13 +918,10 @@ export async function reframe(aspect: Project['aspect'], label: string) {
       if (!file?.width) return c
       if (c.kind === 'image') return { ...c, fit: Math.max(file.width / file.height / frame, (frame * file.height) / file.width) > 1.9 ? 'contain' : 'cover' }
       if (c.tracking) return { ...c, fit: 'cover', centred: true }
-      const root = roots.get(c.mediaId)
-      const whole = root && found.get(root.id)
-      if (!whole) return c
-      const path = root.shift ? { ...whole, from: whole.from - root.shift, shots: whole.shots?.map(s => s - root.shift) } : whole
+      const path = pathOf(c)
+      if (!path) return c
       // Where nobody is in the frame, the whole picture is shown on a blurred background.
-      const boxes = path.boxes.length / 4
-      return path.lost > boxes * path.step * 0.6 ? { ...c, fit: 'contain' } : { ...c, fit: 'cover', centred: true, tracking: path }
+      return isEmptyPath(path) ? { ...c, fit: 'contain' } : { ...c, fit: 'cover', centred: true, tracking: path }
     }
     const next: Project = { ...project, id: uid(), name: `${project.name}, ${label}`, aspect, backdrop: 'blur', createdAt: now, updatedAt: now, tracks: project.tracks.map(t => ({ ...t, clips: t.clips.map(shape) })) }
     await api.saveProject(next)

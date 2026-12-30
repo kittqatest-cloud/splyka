@@ -7,6 +7,7 @@ import { pipeline } from 'node:stream/promises'
 import type { Derived, ImportResult, Media } from '../shared/types.ts'
 import { ffmpeg, ffprobe, type ProbeStream } from './ffmpeg.ts'
 import { hdrKind, hdrTable } from './hdr.ts'
+import { jpegSize } from './jpeg.ts'
 import { paths } from './paths.ts'
 
 export const PEAKS_PER_SECOND = 50
@@ -31,6 +32,8 @@ export function loadLibrary() {
     const media: Media = JSON.parse(readFileSync(file, 'utf8'))
     if (media.status === 'processing') Object.assign(media, { status: 'error', error: 'Обработка была прервана. Импортируйте файл ещё раз.' })
     for (const [kind, state] of Object.entries(media.derived ?? {})) if (state.status === 'processing') delete media.derived![kind as Derived]
+    // Photos imported by earlier versions have the size of the picture lying on its side.
+    if (media.kind === 'image' && /\.jpe?g$/i.test(media.file) && existsSync(join(mediaDir(id), media.file))) Object.assign(media, jpegSize(join(mediaDir(id), media.file)))
     library.set(id, media)
   }
 }
@@ -173,6 +176,7 @@ async function process(media: Media) {
       await ffmpeg(['-i', media.file, '-frames:v', '1', 'work.png'], { cwd: dir })
       media.file = 'work.png'
     }
+    if (video.codec_name === 'mjpeg') Object.assign(media, jpegSize(join(dir, media.file)))
   } else {
     media.kind = video ? 'video' : 'audio'
     media.duration = Number(info.format.duration ?? video?.duration ?? audio?.duration ?? 0)
@@ -242,4 +246,17 @@ async function peaks(media: Media) {
     },
   })
   await writeFile(join(mediaDir(media.id), 'peaks.bin'), Uint8Array.from(out))
+}
+
+const making = new Map<string, Promise<unknown>>()
+/** Makes the small picture of a photo when it is asked for the first time. */
+export async function smallPicture(media: Media, part: 'thumbs' | 'screen' = 'thumbs') {
+  const target = join(mediaDir(media.id), `${part}.jpg`)
+  if (existsSync(target)) return
+  const key = `${media.id}-${part}`
+  const temp = join(paths.temp, `${key}.jpg`)
+  // A list needs the shorter side, the screen of a phone the longer one.
+  const scale = part === 'thumbs' ? "'if(gt(a,1),-2,320)':'if(gt(a,1),320,-2)'" : "'if(gt(a,1),1600,-2)':'if(gt(a,1),-2,1600)'"
+  if (!making.has(key)) making.set(key, ffmpeg(['-i', join(mediaDir(media.id), media.file), '-vf', `scale=${scale}:flags=area`, '-frames:v', '1', '-q:v', part === 'thumbs' ? '4' : '3', '-y', temp]).then(() => rename(temp, target)).finally(() => making.delete(key)))
+  await making.get(key)
 }

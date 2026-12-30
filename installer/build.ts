@@ -17,7 +17,7 @@ const run = (file: string, args: string[], cwd = root) => execFileSync(file, arg
 rmSync(stage, { recursive: true, force: true })
 mkdirSync(app, { recursive: true })
 if (!existsSync(join(root, 'dist', 'index.html'))) throw new Error('Run npm run build first')
-for (const name of ['dist', 'server', 'shared', 'package.json', 'package-lock.json']) cpSync(join(root, name), join(app, name), { recursive: true })
+for (const name of ['dist', 'server', 'shared', 'assets', 'package.json', 'package-lock.json']) cpSync(join(root, name), join(app, name), { recursive: true })
 
 // Only what the server needs, and only for 64-bit Windows.
 run(process.execPath, [join(process.execPath, '..', 'node_modules', 'npm', 'bin', 'npm-cli.js'), 'ci', '--omit=dev', '--no-fund', '--no-audit'], app)

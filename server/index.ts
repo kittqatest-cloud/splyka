@@ -1,22 +1,24 @@
-import { rememberLang } from './say.ts'
+import { rememberLang, say } from './say.ts'
 import { hasShortcut, makeShortcut } from './shortcut.ts'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { createReadStream, existsSync } from 'node:fs'
 import { readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import express, { type NextFunction, type Request, type Response } from 'express'
+import { TUNES } from '../shared/music.ts'
 import { MAX_FPS } from '../shared/smooth.ts'
 import { projectDuration } from '../shared/timeline.ts'
 import type { Derived, ImportResult, Media, MediaClip, Project, ProjectSummary } from '../shared/types.ts'
+import { soundPiece } from './audio.ts'
 import { cancelDerive, cutObject, derive, enlarge, LARGEST, smooth } from './derive.ts'
 import { appendExport, cancelExport, finishExport, startExport } from './export.ts'
 import { addLut, listLuts, lutFile, removeLut } from './luts.ts'
-import { derivedFile, getMedia, importMedia, importPath, listMedia, loadLibrary, mediaDir, removeMedia } from './media.ts'
+import { derivedFile, getMedia, smallPicture, importMedia, importPath, listMedia, loadLibrary, mediaDir, removeMedia } from './media.ts'
 import { fetchModel, hasModel, isModel, modelIds, modelState, needModel, stopModel } from './models.ts'
-import { beatsOf, readWords } from './notes.ts'
+import { beatsOf, lookOf, readWords } from './notes.ts'
 import { lookAt, stopLooking } from './object.ts'
-import { paths } from './paths.ts'
+import { paths, root } from './paths.ts'
 import { forgetPhones, guardPhone, isPhone, keepPhone, opensAtStart, phoneAccess, startPhone, stopPhone } from './phone.ts'
 import { pickFiles } from './pick.ts'
 import { finish, getRender, reportRender, startRender } from './render.ts'
@@ -227,6 +229,33 @@ app.get('/api/media/:id/words', async (req, res) => {
   const media = sounding(req, res)
   if (media) res.json((await readWords(media)) ?? { language: '', words: [] })
 })
+/** Music that comes with the program becomes a file of the library when it is used. */
+app.post('/api/music/:id', async (req, res) => {
+  const tune = TUNES.find(t => t.id === req.params.id)
+  if (!tune) return void res.status(404).json({ error: 'Файл не найден.' })
+  res.json(await importMedia(`Splyka, ${say(tune.name, tune.id)}.m4a`, createReadStream(join(root, 'assets', 'music', `${tune.id}.m4a`))))
+})
+/** Five seconds of sound without any packing: the preview puts such pieces one after another without a gap. */
+app.get('/api/media/:id/sound/:part/:n', async (req, res) => {
+  const media = getMedia(id(req))
+  const part = String(req.params.part)
+  const n = Number(req.params.n)
+  const file = media && (part === 'file' ? media.file : part in (media.derived ?? {}) ? derivedFile(media, part as Derived) : null)
+  if (!media?.hasAudio || media.status !== 'ready' || !file || !Number.isInteger(n) || n < 0) return void res.status(404).end()
+  const data = await soundPiece(join(mediaDir(media.id), file), n)
+  res.set('cache-control', 'max-age=3600').type('application/octet-stream').send(data)
+})
+app.get('/api/media/:id/look', async (req, res) => {
+  const media = getMedia(id(req))
+  if (media?.status !== 'ready' || media.kind === 'audio') return void res.status(404).json({ error: 'Файл не найден.' })
+  const gone = new AbortController()
+  res.on('close', () => gone.abort())
+  try {
+    res.json(await lookOf(media, hasModel('cutout'), gone.signal))
+  } catch (error) {
+    if (!gone.signal.aborted) throw error
+  }
+})
 app.get('/api/media/:id/beats', async (req, res) => {
   const media = sounding(req, res)
   if (media) res.json(await beatsOf(media))
@@ -263,11 +292,14 @@ app.post('/api/storage/delete', json, async (req, res) => {
   res.json({ freed: await deleteUnused(ids) })
 })
 app.post('/api/storage/trash', async (_req, res) => void res.json({ freed: await emptyTrash() }))
-app.get('/media/:id/:part', (req, res) => {
+app.get('/media/:id/:part', async (req, res) => {
   const media = getMedia(id(req))
   const part = String(req.params.part)
-  const file = media && (part in (media.derived ?? {}) ? derivedFile(media, part as Derived) : { file: media.file, thumbs: 'thumbs.jpg', peaks: 'peaks.bin' }[part])
+  const file = media && (part in (media.derived ?? {}) ? derivedFile(media, part as Derived) : { file: media.file, thumbs: 'thumbs.jpg', screen: 'screen.jpg', peaks: 'peaks.bin' }[part])
   if (!media || !file) return void res.status(404).end()
+  // A list of photos needs small ones: a phone cannot hold twenty pictures of 24 megapixels.
+  if (part === 'screen' && media.kind !== 'image') return void res.status(404).end()
+  if ((part === 'thumbs' || part === 'screen') && media.kind === 'image' && media.status === 'ready') await smallPicture(media, part)
   res.sendFile(join(mediaDir(media.id), file), { maxAge: '1h' })
 })
 

@@ -1,5 +1,5 @@
 import type { SmoothPlan } from '../shared/smooth.ts'
-import type { Beats, ModelId, Transcript, ModelState, PhoneAccess, RenderJob, RenderOptions, Derived, ImportResult, Media, MediaClip, Project, ProjectSummary, StorageReport, TrackJob, TranscribeJob, Voice } from '../shared/types.ts'
+import type { Beats, Look, ModelId, Transcript, ModelState, PhoneAccess, RenderJob, RenderOptions, Derived, ImportResult, Media, MediaClip, Project, ProjectSummary, StorageReport, TrackJob, TranscribeJob, Voice } from '../shared/types.ts'
 import { lang, tr } from './lang.ts'
 
 /** A click on an object: shares of the picture from its top left corner. */
@@ -77,6 +77,12 @@ export const api = {
   lookAtObject: (mediaId: string, at: number, clicks: Click[]) => call<{ mask: string }>('POST', '/api/object/look', { mediaId, at, clicks }),
   cutObject: (mediaId: string, from: number, to: number, at: number, clicks: Click[]) => call<Media>('POST', '/api/object/cut', { mediaId, from, to, at, clicks }),
   words: (id: string) => call<Transcript>('GET', `/api/media/${id}/words`),
+  /** Closing the request stops the work. */
+  look: (id: string, signal: AbortSignal) => fetch(`/api/media/${id}/look`, { signal }).then(async r => {
+    if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? tr('Ошибка {0}', r.status))
+    return (await r.json()) as Look
+  }),
+  music: (id: string) => call<ImportResult>('POST', `/api/music/${id}`),
   beats: (id: string) => call<Beats>('GET', `/api/media/${id}/beats`),
   luts: () => call<{ id: string; name: string }[]>('GET', '/api/luts'),
   addLut: (file: File) => call<{ id: string; name: string }>('POST', '/api/luts', new Blob([file], { type: 'text/plain' }), { 'content-type': 'text/plain', 'x-filename': encodeURIComponent(file.name) }),
@@ -114,4 +120,4 @@ export const api = {
   reveal: (file: string) => call('POST', '/api/reveal', { file }),
 }
 
-export const mediaUrl = (id: string, part: 'file' | 'thumbs' | 'peaks' | Derived = 'file') => `/media/${id}/${part}`
+export const mediaUrl = (id: string, part: 'file' | 'thumbs' | 'screen' | 'peaks' | Derived = 'file') => `/media/${id}/${part}`
